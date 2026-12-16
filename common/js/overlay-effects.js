@@ -1,0 +1,99 @@
+// ============================================================
+// [FILE: common/js/overlay-effects.js]
+// Универсальная фабрика плоскостных эффектов, привязанных к anchor.
+// Конкретный эффект приходит из custom/assets/overlays/<name>.js:
+//   { EFFECT_ID, FRAGMENT_SHADER, VERTEX_SHADER?, PLANE_SIZE? }
+//
+// Возвращает API: { mesh, material, activate, deactivate, update, dispose }.
+// ============================================================
+
+import * as THREE from 'three';
+
+const DEFAULT_VERTEX_SHADER = /* glsl */`
+  varying vec2 vUv;
+  varying vec3 vWorldPos;
+  void main() {
+    vUv = uv;
+    vec4 world = modelMatrix * vec4(position, 1.0);
+    vWorldPos = world.xyz;
+    gl_Position = projectionMatrix * viewMatrix * world;
+  }
+`;
+
+const FALLBACK_FRAGMENT = /* glsl */`
+  uniform float uTime;
+  uniform float uProgress;
+  varying vec2 vUv;
+  void main() {
+    // Ничего не рисуем, если эффект не активен
+    if (uProgress < 0.001) discard;
+    gl_FragColor = vec4(0.0);
+  }
+`;
+
+export function createOverlayEffect({
+  parent,            // anchorRoot — к чему прикрепить плоскость
+  effectModule,      // модуль из custom/assets/overlays/*.js
+  startVisible = false,
+  planeSize: planeSizeOverride = null,
+  horizontal = true, // плоскость лежит на поверхности (XZ), как стол
+}) {
+  const fragmentShader = effectModule?.FRAGMENT_SHADER || FALLBACK_FRAGMENT;
+  const vertexShader = effectModule?.VERTEX_SHADER || DEFAULT_VERTEX_SHADER;
+  const planeSize = planeSizeOverride ?? effectModule?.PLANE_SIZE ?? 1.0;
+
+  const material = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime:     { value: 0 },
+      uProgress: { value: startVisible ? 1 : 0 }, // 0..1, плавное включение
+      uColor:    { value: new THREE.Color(0xffffff) },
+    },
+    vertexShader,
+    fragmentShader,
+    transparent: true,
+    depthTest: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+
+  const geometry = new THREE.PlaneGeometry(planeSize, planeSize);
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.rotation.x = horizontal ? -Math.PI / 2 : 0; // горизонтально, как стол
+  mesh.renderOrder = 1;
+  mesh.visible = startVisible;
+  parent.add(mesh);
+
+  let active = startVisible;
+  let progress = startVisible ? 1 : 0;
+
+  return {
+    mesh,
+    material,
+    activate() {
+      active = true;
+      mesh.visible = true;
+    },
+    deactivate() {
+      active = false;
+    },
+    update(delta) {
+      material.uniforms.uTime.value += delta;
+
+      // Плавное появление/затухание
+      const target = active ? 1 : 0;
+      progress += (target - progress) * Math.min(1, delta * 4);
+      material.uniforms.uProgress.value = progress;
+
+      if (progress < 0.001) {
+        mesh.visible = false;
+      } else {
+        mesh.visible = true;
+      }
+    },
+    dispose() {
+      parent.remove(mesh);
+      geometry.dispose();
+      material.dispose();
+    },
+  };
+}

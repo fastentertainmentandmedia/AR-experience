@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0c1e" />
+  <title>WebAR</title>
+
+  <!-- ===== Common CSS ===== -->
+  <link rel="stylesheet" href="./common/css/base.css" />
+  <link rel="stylesheet" href="./common/css/layout.css" />
+  <link rel="stylesheet" href="./common/css/camera-buttons.css" />
+  <link rel="stylesheet" href="./common/css/hud.css" />
+
+  <!-- ===== Custom CSS заказчика ===== -->
+  <link rel="stylesheet" href="./custom/css/theme.css" />
+  <link rel="stylesheet" href="./custom/css/intro-modal.css" />
+  <link rel="stylesheet" href="./custom/css/carousel.css" />
+
+  <!-- ===== Import map: Three.js ===== -->
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+
+  <!-- ===== OpenCV.js (трекинг поверхности) ===== -->
+  <script>
+    window.__cvReady = false;
+    window.__cvReadyPromise = new Promise(resolve => {
+      window.__resolveCvReady = resolve;
+    });
+    window.onOpenCvReady = function () {
+      if (window.__cvReady) return;
+      window.__cvReady = true;
+      window.__resolveCvReady?.();
+      window.dispatchEvent(new Event('cv-ready'));
+    };
+  </script>
+  <script async src="https://docs.opencv.org/4.10.0/opencv.js" onload="onOpenCvReady()"></script>
+
+  <!-- ===== GoatCounter: локальный count.js, endpoint из config.json ===== -->
+  <script async src="./common/vendor/count.js"></script>
+</head>
+<body>
+
+  <div id="ar-container">
+    <!-- Видео-источник (показывается через WebGL-фон/фильтр) -->
+    <video id="ar-video" playsinline muted autoplay></video>
+
+    <!-- WebGL: фон с камерой/фильтром + 3D-объекты -->
+    <canvas id="glcanvas"></canvas>
+
+    <!-- Canvas для OpenCV (скрыт) -->
+    <canvas id="cvcanvas" width="640" height="480" style="display:none"></canvas>
+
+    <!-- Debug-оверлей трекинга (из Edge) -->
+    <canvas id="debugcanvas"></canvas>
+
+    <!-- HTML-оверлей: сюда custom-модуль выводит HTML-объекты -->
+    <div id="ar-overlay" class="ar-overlay" hidden></div>
+
+    <!-- HUD: статус + инструменты диагностики -->
+    <div id="hud">
+      <div id="status">Запуск камеры…</div>
+      <div id="tools" hidden>
+        <button id="btnDebug" type="button">Debug</button>
+        <button id="btnCopyDebug" type="button">Copy Debug</button>
+      </div>
+    </div>
+
+    <!-- Всплывающая подсказка -->
+    <div id="hint"></div>
+
+    <!-- Кнопки камеры (появляются после запуска камеры) -->
+    <button id="shutterBtn" class="shutter-btn" hidden aria-label="Сделать снимок">📸</button>
+
+    <button
+      id="cameraSwitchBtn"
+      class="shutter-btn camera-switch-btn"
+      hidden
+      type="button"
+      aria-label="Переключить камеру"
+      title="Переключить камеру"
+    >
+      <svg viewBox="0 0 24 24" width="25" height="25" aria-hidden="true">
+        <path
+          d="M20 7v5h-5M4 17v-5h5M5.5 9a7 7 0 0 1 11.8-2L20 12M4 12l2.7 5a7 7 0 0 0 11.8-2"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </svg>
+    </button>
+
+    <canvas id="snapshotCanvas" style="display:none;"></canvas>
+  </div>
+
+  <!-- ===== Стартовая модалка с ссылкой на privacy.html ===== -->
+  <div class="intro-backdrop" id="introBackdrop" hidden>
+    <div class="intro-modal" role="dialog" aria-modal="true" aria-labelledby="introTitle">
+      <h2 id="introTitle">WebAR</h2>
+      <p id="introText">Наведите камеру на поверхность и коснитесь её, чтобы разместить объект.</p>
+      <p class="intro-privacy">
+        Продолжая, вы соглашаетесь с
+        <a href="./privacy.html" id="privacyLink">политикой конфиденциальности</a>.
+      </p>
+      <button class="big-btn" id="introOkBtn">ОК</button>
+    </div>
+  </div>
+
+  <!-- Конфиг заказчика -->
+  <script type="module" src="./custom/js/config.js"></script>
+
+  <!-- Точка входа -->
+  <script type="module" src="./common/js/app.js"></script>
+
+  <!-- DEBUG: раскомментировать для lil-gui. В продакшене — закомментировано. -->
+  <!-- <script type="module" src="./common/js/debug.js"></script> -->
+</body>
+</html>

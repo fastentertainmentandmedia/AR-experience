@@ -1,0 +1,146 @@
+/* ============================================================
+   [FILE: custom/css/carousel.css]
+   Обычная карусель. Нейтральный дефолтный стиль.
+   ============================================================ */
+
+.ar-carousel {
+  position: absolute;
+  width: 220px;
+  transform: translate(-50%, -100%);
+  pointer-events: auto;
+
+  /* ВАЖНО: обрезаем по окну карусели, а не по треку */
+  overflow: hidden;
+
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow:
+    0 4px 20px rgba(0, 0, 0, 0.15),
+    0 1px 3px rgba(0, 0, 0, 0.08);
+
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* ---------- Дорожка ---------- */
+.ar-carousel-track {
+  display: flex;
+  transition: transform 0.25s ease;
+  will-change: transform;
+  /* ширина не задаётся — flex сам растянет по слайдам */
+}
+
+/* ---------- Слайд ---------- */
+.ar-slide {
+  width: 220px;
+  flex: 0 0 220px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  margin: 0;
+}
+
+.ar-slide-img {
+  width: 100%;
+  height: 180px;
+  flex-shrink: 0;
+}
+
+.ar-slide-body {
+  padding: 14px 16px 18px;
+  background: #ffffff;
+  border-top: 1px solid #eeeeee;
+}
+.ar-slide-body h3 {
+  font-size: 17px;
+  font-weight: 600;
+  margin: 0 0 6px;
+  color: #222222;
+  letter-spacing: 0.01em;
+}
+.ar-slide-body p {
+  font-size: 13px;
+  margin: 0;
+  color: #666666;
+  line-height: 1.45;
+}
+
+/* ---------- Точки-индикаторы ---------- */
+.ar-dots {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 0 12px;
+  background: #fafafa;
+  border-top: 1px solid #eeeeee;
+}
+.ar-dot {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: #d0d0d0;
+  transition: background 0.2s ease, transform 0.2s ease;
+  cursor: pointer;
+}
+.ar-dot.active {
+  background: #333333;
+  transform: scale(1.2);
+}
+
+/* ============================================================
+   [FILE: custom/css/carousel.css]
+   ... (всё что выше — без изменений) ...
+   ============================================================ */
+
+/* ---------- Эффект парения + дыхания ---------- */
+
+.ar-carousel {
+  /* ... существующие свойства ... */
+
+  /* Плавная "жизнь": вертикальное покачивание + лёгкое дыхание масштаба */
+  animation:
+    ar-float 6s ease-in-out infinite,
+    ar-breathe 6s ease-in-out infinite;
+
+  /* Плавный переход на случай hover-паузы */
+  transition: box-shadow 0.3s ease, filter 0.3s ease;
+  will-change: translate, scale, box-shadow;
+}
+
+/* Парение: чистый translate по Y, без вращения */
+@keyframes ar-float {
+  0%, 100% { translate: 0 0; }
+  50%      { translate: 0 -8px; }
+}
+
+/* Дыхание: едва заметный scale + мягкая тень */
+@keyframes ar-breathe {
+  0%, 100% {
+    scale: 1;
+    box-shadow:
+      0 4px 20px rgba(0, 0, 0, 0.15),
+      0 1px 3px rgba(0, 0, 0, 0.08);
+  }
+  50% {
+    scale: 1.015;
+    box-shadow:
+      0 10px 32px rgba(0, 0, 0, 0.18),
+      0 2px 6px rgba(0, 0, 0, 0.10);
+  }
+}
+
+/* Наведение: "ловим" парящую карточку — анимация замирает,
+   тень усиливается, курсор явно чувствует отклик */
+.ar-carousel:hover {
+  animation-play-state: paused;
+  box-shadow:
+    0 14px 40px rgba(0, 0, 0, 0.22),
+    0 3px 8px rgba(0, 0, 0, 0.12);
+}
+
+/* Уважаем prefers-reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+  .ar-carousel {
+    animation: none;
+    transition: none;
+  }
+}

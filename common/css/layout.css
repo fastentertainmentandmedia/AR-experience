@@ -1,0 +1,76 @@
+/* ============================================================
+   [FILE: common/css/layout.css]
+   Каркас AR-приложения. Позиционирование, размеры.
+   Без цветов и теней — они в custom/css/theme.css.
+   ============================================================ */
+
+#ar-container {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: #000;
+}
+
+/* Видео-элемент — источник кадров для WebGL.
+   Держим его в DOM (не display:none), чтобы мобильные браузеры
+   стабильно обновляли VideoTexture. */
+#ar-container video {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* WebGL canvas: фон камеры/фильтра + 3D. Принимает тапы размещения. */
+#glcanvas {
+  position: absolute;
+  inset: 0;
+  width: 100% !important;
+  height: 100% !important;
+  display: block;
+  z-index: 10;
+  touch-action: none;
+}
+
+/* Canvas для OpenCV — не показываем */
+#cvcanvas {
+  display: none;
+}
+
+/* Debug-оверлей трекинга — выше 3D, клики сквозь */
+#debugcanvas {
+  position: absolute;
+  inset: 0;
+  width: 100% !important;
+  height: 100% !important;
+  z-index: 25;
+  pointer-events: none;
+  display: none;
+}
+#debugcanvas.visible {
+  display: block;
+}
+
+/* HTML-оверлей — над canvas, но кликабельны только его элементы */
+.ar-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 20;
+}
+.ar-overlay[hidden] {
+  display: none;
+}
+
+/* HUD и кнопки — выше оверлея */
+#hud,
+#hint {
+  z-index: 45;
+}
+
+.shutter-btn {
+  z-index: 50;
+}
