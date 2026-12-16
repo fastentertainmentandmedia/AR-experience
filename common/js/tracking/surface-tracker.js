@@ -41,6 +41,9 @@ export class SurfaceTracker {
     this.homographyStatus = '—';
     this.lastDebugPrev = [];
     this.lastDebugNext = [];
+
+    // Переиспользуемый RGBA-буфер для getImageData (без cv.imread/imgcodecs).
+    this._srcMat = null;
   }
 
   isCvReady() {
@@ -60,37 +63,40 @@ export class SurfaceTracker {
   }
 
   // ---------- Захват grayscale-кадра из видео ----------
+  // cv.imread/imcodecs в slim-сборку не входят: читаем пиксели через
+  // getImageData и копируем их в переиспользуемый cv.Mat.
   _getGrayFrame() {
     const canvas = this.cvCanvas;
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     if (!this.video.videoWidth) return null;
     ctx.drawImage(this.video, 0, 0, canvas.width, canvas.height);
 
-    if (typeof cv.imread === 'function') {
-      let src = null;
-      try {
-        src = cv.imread(canvas);
-        const gray = new cv.Mat();
-        cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
-        src.delete();
-        return gray;
-      } catch (e) {
-        if (src) { try { src.delete(); } catch (_) {} }
-        console.warn('cv.imread failed, fallback to manual Mat:', e);
-      }
-    }
-
     try {
       const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-      const src = new cv.Mat(canvas.height, canvas.width, cv.CV_8UC4);
-      src.data.set(imgData.data);
+
+      if (
+        !this._srcMat ||
+        this._srcMat.rows !== canvas.height ||
+        this._srcMat.cols !== canvas.width
+      ) {
+        this._srcMat?.delete();
+        this._srcMat = new cv.Mat(canvas.height, canvas.width, cv.CV_8UC4);
+      }
+
+      this._srcMat.data.set(imgData.data);
       const gray = new cv.Mat();
-      cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
-      src.delete();
+      cv.cvtColor(this._srcMat, gray, cv.COLOR_RGBA2GRAY);
       return gray;
     } catch (e) {
       console.error('getGrayFrame failed:', e);
       return null;
+    }
+  }
+
+  _releaseSrcMat() {
+    if (this._srcMat) {
+      this._srcMat.delete();
+      this._srcMat = null;
     }
   }
 
@@ -184,6 +190,7 @@ export class SurfaceTracker {
     this.placement.remove();
     this.tracker.reset();
     this.tracker.releaseReference();
+    this._releaseSrcMat();
     this.placed = false;
     this.trackingActive = false;
     this.skipFrames = 0;

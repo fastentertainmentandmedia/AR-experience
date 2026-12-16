@@ -27,20 +27,15 @@
   }
   </script>
 
-  <!-- ===== OpenCV.js (трекинг поверхности) ===== -->
-  <script>
-    window.__cvReady = false;
-    window.__cvReadyPromise = new Promise(resolve => {
-      window.__resolveCvReady = resolve;
+  <!-- ===== OpenCV.js slim (трекинг поверхности) =====
+       Загружается локально из common/vendor/opencv/4.10.0-slim/.
+       WASM — отдельный файл, компилируется streaming-ом. -->
+  <script type="module">
+    import { loadOpenCV } from './common/js/opencv-loader.js';
+    loadOpenCV().catch(() => {
+      /* ошибка уже залогирована в opencv-loader.js */
     });
-    window.onOpenCvReady = function () {
-      if (window.__cvReady) return;
-      window.__cvReady = true;
-      window.__resolveCvReady?.();
-      window.dispatchEvent(new Event('cv-ready'));
-    };
   </script>
-  <script async src="https://docs.opencv.org/4.10.0/opencv.js" onload="onOpenCvReady()"></script>
 
   <!-- ===== GoatCounter: локальный count.js, endpoint из config.json ===== -->
   <script async src="./common/vendor/count.js"></script>
@@ -119,6 +114,9 @@
 
   <!-- Точка входа -->
   <script type="module" src="./common/js/app.js"></script>
+
+  <!-- Service worker: повторные заходы (кэш OpenCV/WASM и статики) -->
+  <script type="module" src="./common/js/sw-register.js"></script>
 
   <!-- DEBUG: раскомментировать для lil-gui. В продакшене — закомментировано. -->
   <!-- <script type="module" src="./common/js/debug.js"></script> -->
