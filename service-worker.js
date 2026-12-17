@@ -4,13 +4,14 @@
 //   - opencv.js / opencv_js.wasm — cache-first (immutable-путь с версией);
 //   - статика приложения — stale-while-revalidate;
 //   - index.html — network-first с офлайн-фолбэком;
-//   - config.json — network-first, чтобы счётчики не залипали.
+//   - config.json и custom/js/config.js — network-first, чтобы конфиг
+//     и счётчики не залипали в кэше.
 //
 // Работает и на GitHub Pages в подпапке (/AR-experience/), и на
 // собственном домене за CDN: все URL разрешаются от scope воркера.
 // ============================================================
 
-const SW_VERSION = 'v5';
+const SW_VERSION = 'v7';
 const CACHE_PREFIX = 'ar-experience';
 const SHELL_CACHE = `${CACHE_PREFIX}-shell-${SW_VERSION}`;
 const OPENCV_CACHE = `${CACHE_PREFIX}-opencv-${SW_VERSION}`;
@@ -25,6 +26,7 @@ const INDEX_URL = new URL('./index.html', self.registration.scope).href;
 
 const OPENCV_RE = /\/common\/vendor\/opencv\/[^/]+\/(?:opencv\.js|opencv_js\.wasm)$/;
 const CONFIG_RE = /\/config\.json$/;
+const APP_CONFIG_RE = /\/custom\/js\/config\.js$/;
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -73,15 +75,24 @@ self.addEventListener('message', (event) => {
   if (event.data === 'SKIP_WAITING') self.skipWaiting();
 });
 
+async function putInCache(cache, request, response) {
+  if (!response || !response.ok || response.status !== 200) return;
+  try {
+    await cache.put(request, response.clone());
+  } catch (err) {
+    // Например, частичный ответ (206) или переполнение квоты.
+    // Ошибка кэширования не должна ломать сетевой ответ.
+    console.warn('[sw] не удалось закэшировать:', request.url, err);
+  }
+}
+
 async function cacheFirst(request, cacheName) {
   const cache = await caches.open(cacheName);
   const cached = await cache.match(request);
   if (cached) return cached;
 
   const response = await fetch(request);
-  if (response.ok || response.type === 'opaque') {
-    await cache.put(request, response.clone());
-  }
+  await putInCache(cache, request, response);
   return response;
 }
 
@@ -90,9 +101,7 @@ async function staleWhileRevalidate(event, request, cacheName) {
   const cached = await cache.match(request);
 
   const network = fetch(request).then(async (response) => {
-    if (response.ok) {
-      await cache.put(request, response.clone());
-    }
+    await putInCache(cache, request, response);
     return response;
   });
 
@@ -109,7 +118,9 @@ async function networkFirst(request, cacheName, fallbackUrl) {
   const cache = await caches.open(cacheName);
   try {
     const response = await fetch(request);
-    if (response.ok) cache.put(request, response.clone());
+    if (response.ok && response.status === 200) {
+      cache.put(request, response.clone()).catch(() => {});
+    }
     return response;
   } catch (err) {
     const cached = await cache.match(request);
@@ -130,6 +141,17 @@ self.addEventListener('fetch', (event) => {
   // Внешние CDN (Three.js, шрифты, аналитика) не трогаем.
   if (url.origin !== self.location.origin) return;
 
+  // Видео/аудио и запросы с Range не перехватываем: браузерный <video>
+  // запрашивает файл частями (206 Partial Content), которые Cache API
+  // не умеет хранить, а ошибка кэширования приводила к ERR_FAILED.
+  if (
+    request.headers.has('range')
+    || request.destination === 'video'
+    || request.destination === 'audio'
+  ) {
+    return;
+  }
+
   if (request.mode === 'navigate') {
     event.respondWith(
       networkFirst(request, SHELL_CACHE, INDEX_URL).catch(
@@ -144,7 +166,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  if (CONFIG_RE.test(url.pathname)) {
+  if (CONFIG_RE.test(url.pathname) || APP_CONFIG_RE.test(url.pathname)) {
     event.respondWith(networkFirst(request, STATIC_CACHE));
     return;
   }
