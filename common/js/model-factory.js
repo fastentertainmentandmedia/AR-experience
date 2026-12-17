@@ -15,6 +15,15 @@ function normalizeModelsConfig(config) {
   return [];
 }
 
+function normalizeAnimationName(value) {
+  return typeof value === 'string' && value && value !== 'none' ? value : null;
+}
+
+function findGltfClip(animations, name) {
+  if (!name) return null;
+  return animations.find((clip) => clip.name === name) || null;
+}
+
 export async function loadModels(config) {
   const modelsConfig = normalizeModelsConfig(config);
   if (modelsConfig.length === 0) return [];
@@ -50,6 +59,19 @@ export async function loadModels(config) {
     });
     textureCache.set(path, promise);
     return promise;
+  }
+
+  async function loadAnimationModule(name, modelPath) {
+    try {
+      return await import(`../../custom/assets/animations/${name}.js`);
+    } catch (err) {
+      console.warn(
+        `[models] анимация "${name}" не найдена для "${modelPath}", ` +
+        `объект будет без неё`,
+        err
+      );
+      return null;
+    }
   }
 
   const instances = [];
@@ -126,6 +148,60 @@ export async function loadModels(config) {
     root.position.set(offset.x ?? 0, offset.y ?? 0, offset.z ?? 0);
     root.visible = baseVisible;
 
+    const gltfTapState = { action: null, finished: null };
+
+    function playDefaultGltf() {
+      if (!mixer || !defaultClip) return false;
+      const action = mixer.clipAction(defaultClip);
+      action.reset();
+      action.setLoop(THREE.LoopRepeat, Infinity);
+      action.clampWhenFinished = false;
+      action.paused = false;
+      action.play();
+      return true;
+    }
+
+    function playGltfOnce(clip) {
+      if (!mixer || !clip) return false;
+
+      const action = mixer.clipAction(clip);
+      if (gltfTapState.action && gltfTapState.action !== action) {
+        gltfTapState.action.stop();
+      }
+      if (gltfTapState.finished) {
+        mixer.removeEventListener('finished', gltfTapState.finished);
+        gltfTapState.finished = null;
+      }
+
+      const defaultAction = defaultClip ? mixer.clipAction(defaultClip) : null;
+      if (defaultAction && defaultAction !== action) defaultAction.stop();
+
+      action.reset();
+      action.setLoop(THREE.LoopOnce, 1);
+      action.clampWhenFinished = true;
+      action.paused = false;
+      action.play();
+
+      // Процедурная анимация не должна спорить с glTF-клипом.
+      instance.animation?.pause();
+
+      gltfTapState.action = action;
+      gltfTapState.finished = (event) => {
+        if (event.action !== action) return;
+        mixer.removeEventListener('finished', gltfTapState.finished);
+        gltfTapState.finished = null;
+        gltfTapState.action = null;
+        action.stop();
+
+        if (defaultClip && autoPlay) {
+          playDefaultGltf();
+        }
+        instance.animation?.resume();
+      };
+      mixer.addEventListener('finished', gltfTapState.finished);
+      return true;
+    }
+
     const instance = {
       id: cfg.id ?? null,
       config: cfg,
@@ -142,25 +218,30 @@ export async function loadModels(config) {
         root.visible = visible;
       },
 
-      /** Перезапустить glTF-клип (по имени) или процедурную анимацию. */
+      /**
+       * Запустить анимацию по имени.
+       * Порядок: glTF-клип → процедурная tap-анимация → дефолтная.
+       * Пустое имя перезапускает дефолтную анимацию.
+       */
       triggerAnimation(clipName = '') {
-        if (mixer && gltfAnimations.length > 0) {
-          const clip =
-            (clipName &&
-              THREE.AnimationClip.findByName(gltfAnimations, clipName)) ||
-            defaultClip ||
-            gltfAnimations[0];
-          if (clip) {
-            const action = mixer.clipAction(clip);
-            action.reset();
-            action.paused = false;
-            action.play();
-            return true;
+        const clip = findGltfClip(gltfAnimations, clipName);
+        if (clip) {
+          if (clip === defaultClip) {
+            const ok = playDefaultGltf();
+            this.animation?.restartDefault?.();
+            return ok;
           }
+          return playGltfOnce(clip);
         }
-        if (this.animation) {
-          this.animation.restart();
+
+        if (clipName && this.animation?.triggerTap?.()) {
           return true;
+        }
+        if (this.animation?.restartDefault?.()) {
+          return true;
+        }
+        if (defaultClip) {
+          return playDefaultGltf();
         }
         return false;
       },
@@ -171,23 +252,42 @@ export async function loadModels(config) {
 
   // === Процедурные анимации из custom/assets/animations ===
   for (const inst of instances) {
-    const animName = inst.config.animation;
-    if (!animName || animName === 'none') continue;
+    const cfg = inst.config;
+    const tapCfg = cfg.tap && typeof cfg.tap === 'object'
+      ? cfg.tap
+      : (typeof cfg.tap === 'string' ? { animation: cfg.tap } : null);
 
-    let animationModule = null;
-    try {
-      animationModule = await import(`../../custom/assets/animations/${animName}.js`);
-    } catch (err) {
-      console.warn(
-        `[models] анимация "${animName}" не найдена для "${inst.config.path}", ` +
-        `объект будет статичным`, err
-      );
-      continue;
+    const defaultName = normalizeAnimationName(cfg.animation);
+    const tapName = normalizeAnimationName(tapCfg?.animation);
+    const tapIsGltf = !!findGltfClip(inst.gltfAnimations, tapName);
+    const tapProcName = tapName && !tapIsGltf ? tapName : null;
+
+    const defaultModule = defaultName
+      ? await loadAnimationModule(defaultName, cfg.path)
+      : null;
+    const tapModule = tapProcName
+      ? (tapProcName === defaultName
+        ? defaultModule
+        : await loadAnimationModule(tapProcName, cfg.path))
+      : null;
+
+    if (!defaultModule && !tapModule) continue;
+
+    let tapDuration = null;
+    const durationSec = Number(tapCfg?.duration);
+    const durationMs = Number(tapCfg?.durationMs);
+    if (Number.isFinite(durationSec) && durationSec > 0) {
+      tapDuration = durationSec;
+    } else if (Number.isFinite(durationMs) && durationMs > 0) {
+      tapDuration = durationMs / 1000;
     }
 
     inst.animation = createModelAnimation({
       model: inst.object,
-      animationModule,
+      defaultModule,
+      tapModule,
+      tapDuration,
+      autoPlay: inst.autoPlay,
       enabled: false,
     });
   }
