@@ -74,6 +74,7 @@ export const APP_CONFIG = {
   //   'video'  — <video> поверх AR-сцены
   //   'filter' — фильтр камеры (custom/assets/filters/<preset>.js)
   //   'effect' — шейдер-эффект на поверхности (custom/assets/overlays/<effect>.js)
+  /*
   content: {
     gift: {
       type: 'model',
@@ -89,6 +90,24 @@ export const APP_CONFIG = {
       // Разовые анимации для flow ({ animate: [id, name] }) подгружаются
       // автоматически из custom/assets/animations/<name>.js.
     },
+*/
+  content: {
+      rocket: {
+        type: 'video',
+        src: './custom/assets/video/rocket.mp4', // не path, и нужен слэш после точки
+        attach: 'anchor',        // важно: по умолчанию видео ставится по центру экрана
+        anchorHeight: 0.45,      // высота привязки над поверхностью
+        offset: { x: 0, y: 0 },  // CSS-пиксели от якоря
+        width: 320,              // или 'min(80vw, 420px)'
+        height: 180,             // опционально
+        radius: 16,              // опционально
+        muted: true,             // для автозапуска на мобильных лучше true
+        loop: true,
+        autoplay: true,
+        controls: false,
+        className: 'rocket-video',
+  },
+
 
     ripples: {
       type: 'effect',
@@ -135,6 +154,8 @@ export const APP_CONFIG = {
   //   emit                       — [событие, payload?];
   //   call                       — вызов custom-действия из config.actions;
   //   sequence / parallel        — вложенные блоки действий.
+
+  /*
   flow: {
     placed: [
       { show: ['gift', 'ripples'] },
@@ -147,6 +168,11 @@ export const APP_CONFIG = {
 
     'dismiss:giftInfo': [
       { hide: 'giftInfo' },
+    ],
+*/
+  flow: {
+    placed: [
+      { show: ['rocket'] },
     ],
 
     // Ветвление по значению из HTML-кнопки (data-ar-value).
