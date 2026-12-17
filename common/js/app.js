@@ -21,13 +21,15 @@ import { SurfaceTracker } from './tracking/surface-tracker.js';
 import { initCameraControls } from './camera-controls.js';
 import { initIntroModal } from './intro-modal.js';
 import { setCounterId, setClient, getClient, trackGoal } from './analytics.js';
-import { loadModels } from './model-factory.js';
-import { createCameraFilter } from './camera-filters.js';
-import { createOverlayEffect } from './overlay-effects.js';
+import { normalizeScenarioConfig } from './flow/normalize-config.js';
+import { FlowRuntime } from './flow/flow-runtime.js';
+import { createModelAdapters } from './content/model-adapter.js';
+import { createEffectAdapter } from './content/effect-adapter.js';
+import { createHtmlAdapter } from './content/html-adapter.js';
+import { createVideoAdapter } from './content/video-adapter.js';
+import { createFilterManager, createFilterAdapter } from './content/filter-manager.js';
 import { DebugOverlay } from './debug-overlay.js';
 import { cvToCss } from './screen-mapping.js';
-
-const LERP_FACTOR = 0.18;
 
 async function loadAppConfig() {
   try {
@@ -97,7 +99,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   const markerCfg = placementCfg.marker || {};
   const autoPoint = placementCfg.autoPoint || { x: 0.5, y: 0.62 };
   const autoRetryMs = placementCfg.retryMs ?? 500;
-  const contentAutoShow = APP_CONFIG.contentAutoShow !== false;
 
   // === UI helpers ===
   let lastStatusText = '';
@@ -124,102 +125,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     container,
     shadow: APP_CONFIG.shadow || {},
   });
-
-  // === Модели / изображения заказчика (фабрика) ===
-  let models = [];
-  try {
-    models = await loadModels(APP_CONFIG);
-  } catch (e) {
-    console.error('[app] модели не загружены:', e);
-  }
-  const modelsById = new Map();
-  for (const inst of models) {
-    scene.anchorRoot.add(inst.object);
-    inst.setVisible(true); // видимостью управляет anchorRoot
-    if (inst.id) modelsById.set(String(inst.id), inst);
-  }
-  window.__AR_MODELS__ = models;
-
-  function setModelsActive(active) {
-    for (const inst of models) {
-      if (active) {
-        if (inst.mixer) inst.mixer.setTime(0);
-        inst.animation?.activate();
-        // initial visibility из конфига (visible: false — показать по тапу)
-        inst.object.visible = inst.baseVisible !== false;
-      } else {
-        inst.animation?.deactivate();
-        if (inst.mixer) inst.mixer.setTime(0);
-      }
-    }
-  }
-
-  // === Шейдер-оверлей на поверхности (фабрика, как в AR-PROMO) ===
-  const overlayCfg = APP_CONFIG.overlay || {};
-  const HAS_OVERLAY =
-    !!overlayCfg.effect && overlayCfg.effect !== 'none';
-  let overlayEffect = null;
-
-  if (HAS_OVERLAY) {
-    try {
-      const effectName = overlayCfg.effect;
-      let effectModule = null;
-      try {
-        effectModule = await import(`../../custom/assets/overlays/${effectName}.js`);
-      } catch (err) {
-        console.warn(
-          `[app] эффект "${effectName}" не найден в custom/assets/overlays/, ` +
-          `использую fallback (ничего не рисуется)`, err
-        );
-      }
-
-      overlayEffect = createOverlayEffect({
-        parent: scene.anchorRoot,
-        effectModule,
-        startVisible: false,
-        planeSize: overlayCfg.size ?? null,
-        horizontal: true,
-      });
-
-      if (overlayCfg.color) {
-        overlayEffect.material.uniforms.uColor.value.set(overlayCfg.color);
-      }
-
-      const off = overlayCfg.offset || {};
-      overlayEffect.mesh.position.set(
-        off.x ?? 0,
-        off.y ?? 0.02,
-        off.z ?? 0
-      );
-      // Дополнительный поворот плоскости вокруг нормали поверхности
-      overlayEffect.mesh.rotation.set(-Math.PI / 2, 0, overlayCfg.rotation ?? 0);
-
-      window.__AR_OVERLAY_EFFECT__ = overlayEffect;
-    } catch (e) {
-      console.error('[app] шейдер-оверлей не подключён:', e);
-      overlayEffect = null;
-    }
-  }
-
-  // === HTML-контент заказчика (AR-PROMO content module) ===
-  const HAS_CONTENT = APP_CONFIG.carousel !== false;
-  let contentApi = null;
-
-  if (HAS_CONTENT) {
-    try {
-      const { initContent } = await import('../../custom/js/content-carousel.js');
-      contentApi = initContent({
-        overlay,
-        config: APP_CONFIG,
-        trackGoal,
-      });
-    } catch (e) {
-      console.error('[app] HTML-контент не подключён:', e);
-    }
-  }
-  if (!HAS_CONTENT || !contentApi) {
-    overlay.hidden = true;
-  }
 
   // === Камера ===
   const cameraManager = new CameraManager(video, cvcanvas, {
@@ -255,63 +160,148 @@ document.addEventListener('DOMContentLoaded', async () => {
     },
   });
 
-  // === Фильтр камеры / фон (AR-PROMO фабрика) ===
-  let cameraFilter = null;
-  let videoTexture = null;
-  const preset = APP_CONFIG.filter?.preset ?? 'none';
-  const HAS_FILTER = !!preset && preset !== 'none';
+  // === Сценарий: элементы контента и правила взаимодействия ===
+  // Конфиг заказчика нормализуется: старые секции (models/filter/overlay/
+  // carousel/tap) превращаются в те же элементы и flow-правила.
+  const scenario = normalizeScenarioConfig(APP_CONFIG);
+  const runtime = new FlowRuntime({
+    flow: scenario.flow,
+    actions: scenario.actions,
+    overlay,
+  });
+  runtime.services.scene = scene;
+  runtime.services.tracker = tracker;
+  runtime.services.cameraManager = cameraManager;
+  runtime.services.container = container;
+  runtime.services.overlay = overlay;
+  runtime.services.appConfig = APP_CONFIG;
+  window.__AR_FLOW__ = runtime;
 
-  async function setupBackgroundRenderer() {
-    if (cameraFilter) return;
+  const contentServices = {
+    appConfig: APP_CONFIG,
+    scene,
+    tracker,
+    container,
+    overlay,
+    cameraManager,
+    runtime,
+  };
+  const emitFlow = (eventName, payload) => runtime.emit(eventName, payload);
 
-    videoTexture = new THREE.VideoTexture(video);
-    videoTexture.minFilter = THREE.LinearFilter;
-    videoTexture.magFilter = THREE.LinearFilter;
-    videoTexture.generateMipmaps = false;
+  // === Фон камеры и менеджер фильтров ===
+  // Базовый пасс рисует видео камеры; фильтры — отдельные элементы content
+  // типа 'filter', которые включает flow.
+  const videoTexture = new THREE.VideoTexture(video);
+  videoTexture.minFilter = THREE.LinearFilter;
+  videoTexture.magFilter = THREE.LinearFilter;
+  videoTexture.generateMipmaps = false;
 
-    let filterModule = null;
-    if (HAS_FILTER) {
-      try {
-        filterModule = await import(`../../custom/assets/filters/${preset}.js`);
-      } catch (err) {
-        console.warn(
-          `[app] фильтр "${preset}" не найден в custom/assets/filters/, ` +
-          `использую fallback (чистое видео с coverUV)`, err
-        );
-      }
-    }
+  const filterManager = createFilterManager({
+    scene: scene.scene,
+    video,
+    videoTexture,
+    container,
+  });
+  Object.defineProperty(window, '__AR_CAMERA_FILTER__', {
+    configurable: true,
+    get: () => filterManager.getActive(),
+  });
 
-    cameraFilter = createCameraFilter({
-      scene: scene.scene,
-      videoTexture,
-      video,
-      container,
-      preset,
-      filterModule,
-      presetIdle: 'none',
-    });
-
-    if (HAS_FILTER && filterModule) {
-      cameraFilter.activate();
-    }
-
-    window.__AR_CAMERA_FILTER__ = cameraFilter;
+  function setupBackgroundRenderer() {
+    filterManager.refreshAspects();
   }
 
-  let contentShown = false;
+  // === Адаптеры контента ===
+  let models = [];
+  let primaryOverlayEffect = null;
 
-  // === Тень/оверлей/контент при сбросе размещения ===
+  // Шейдер-эффекты на поверхности
+  for (const item of scenario.items.filter((it) => it.type === 'effect')) {
+    try {
+      const adapter = await createEffectAdapter({ item, scene });
+      runtime.registerItem(adapter);
+      if (!primaryOverlayEffect) primaryOverlayEffect = adapter.effect;
+    } catch (err) {
+      console.error(`[app] эффект "${item.id}" не подключён:`, err);
+    }
+  }
+  Object.defineProperty(window, '__AR_OVERLAY_EFFECT__', {
+    configurable: true,
+    get: () => primaryOverlayEffect,
+  });
+
+  // Фильтры камеры
+  for (const item of scenario.items.filter((it) => it.type === 'filter')) {
+    try {
+      const adapter = await createFilterAdapter({ item, filterManager });
+      runtime.registerItem(adapter);
+    } catch (err) {
+      console.error(`[app] фильтр "${item.id}" не подключён:`, err);
+    }
+  }
+
+  // HTML-контент (карусель, шаблоны, инлайн-разметка)
+  for (const item of scenario.items.filter((it) => it.type === 'html')) {
+    try {
+      const adapter = await createHtmlAdapter({
+        item,
+        overlay,
+        container,
+        scene,
+        services: contentServices,
+        emit: emitFlow,
+        trackGoal,
+      });
+      runtime.registerItem(adapter);
+    } catch (err) {
+      console.error(`[app] HTML-элемент "${item.id}" не подключён:`, err);
+    }
+  }
+
+  // Видео
+  for (const item of scenario.items.filter((it) => it.type === 'video')) {
+    try {
+      const adapter = createVideoAdapter({
+        item,
+        overlay,
+        container,
+        scene,
+        emit: emitFlow,
+      });
+      runtime.registerItem(adapter);
+    } catch (err) {
+      console.error(`[app] видео "${item.id}" не подключено:`, err);
+    }
+  }
+
+  // 3D-модели и изображения
+  try {
+    const modelItems = scenario.items.filter(
+      (it) => it.type === 'model' || it.type === 'image'
+    );
+    const modelAdapters = await createModelAdapters({
+      items: modelItems,
+      scene,
+      emit: emitFlow,
+    });
+    for (const adapter of modelAdapters) {
+      runtime.registerItem(adapter);
+      models.push(adapter.instance);
+    }
+  } catch (err) {
+    console.error('[app] модели не загружены:', err);
+  }
+  window.__AR_MODELS__ = models;
+
+  // Событие start: контент, который живёт вне размещения (например,
+  // старый фильтр камеры), показывается сразу после регистрации адаптеров.
+  if (runtime.hasHandler('start')) emitFlow('start', { source: 'init' });
+
+  // === Тень/контент при сбросе размещения ===
   function resetPlacementVisuals() {
     scene.removeObject();
-    setModelsActive(false);
-    overlayEffect?.deactivate();
+    runtime.reset();
     resetPlacementTrigger();
-    if (contentApi) {
-      contentShown = false;
-      overlay.hidden = true;
-      smoothX = null;
-      smoothY = null;
-    }
   }
 
   function getPlacementPrompt() {
@@ -340,7 +330,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   async function handleCameraSwitched() {
     tracker.reset();
     resetPlacementVisuals();
-    cameraFilter?.refreshAspects();
+    if (runtime.hasHandler('start')) emitFlow('start', { source: 'camera-switch' });
+    filterManager.refreshAspects();
     const prompt = getPlacementPrompt();
     setStatus(prompt.status, 'warn');
     showHint(`Камера переключена. ${prompt.short}`, 2600);
@@ -369,9 +360,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   // === Размещение: тап / авто / метка ===
-  let smoothX = null;
-  let smoothY = null;
-
   // Состояние авто-размещения и поиска метки
   let lastTriggerAt = 0;
   let lastAutoFailReason = '';
@@ -385,106 +373,63 @@ document.addEventListener('DOMContentLoaded', async () => {
     markerHits = 0;
   }
 
-  // === HTML-оверлей: действия по тапу на 3D-объект ===
+  /**
+   * Найти id элемента сценария по инстансу 3D-модели.
+   */
+  function getItemIdByInstance(instance) {
+    if (!instance) return null;
+    if (instance.id !== undefined && instance.id !== null) return String(instance.id);
+    for (const record of runtime.items.values()) {
+      if (record.adapter?.instance === instance) return record.id;
+    }
+    return instance.config?.id !== undefined && instance.config?.id !== null
+      ? String(instance.config.id)
+      : null;
+  }
+
+  /**
+   * Совместимость со старым отладочным API: имитирует тап по 3D-объекту.
+   * Теперь это просто событие tap:<id> для сценария.
+   */
+  function applyObjectTap(inst) {
+    const id = getItemIdByInstance(inst);
+    if (!id) {
+      console.warn('[tap] не удалось определить id объекта');
+      return false;
+    }
+    trackGoal('object_tap', { id });
+    emitFlow(`tap:${id}`, { itemId: id, target: id, instance: inst });
+    return true;
+  }
+
+  /**
+   * Совместимость со старым отладочным API: управление HTML-каруселью
+   * из старого формата конфига (next/prev/goTo/show/hide/toggle).
+   */
   function applyContentAction(action) {
-    if (!HAS_CONTENT || !contentApi) return false;
+    const id = scenario.legacy?.carouselId;
+    if (!id) {
+      console.warn('[app] applyContentAction: HTML-карусель не подключена');
+      return false;
+    }
     if (typeof action === 'number' && Number.isFinite(action)) {
-      contentApi.goTo(action);
-      contentShown = true;
+      runtime.executeActions([{ show: id }, { slide: [id, action] }]);
       return true;
     }
     switch (action) {
       case 'next':
-        contentApi.next();
-        contentShown = true;
-        return true;
       case 'prev':
-        contentApi.prev();
-        contentShown = true;
+        runtime.executeActions([{ show: id }, { command: [id, action] }]);
         return true;
       case 'show':
-        contentShown = true;
-        if (APP_CONFIG.carouselFollow === false) {
-          contentApi.setFixedPosition(
-            container.clientWidth / 2,
-            container.clientHeight / 2
-          );
-        }
-        return true;
       case 'hide':
-        contentShown = false;
-        overlay.hidden = true;
-        return true;
       case 'toggle':
-        contentShown = !contentShown;
-        if (contentShown) {
-          if (APP_CONFIG.carouselFollow === false) {
-            contentApi.setFixedPosition(
-              container.clientWidth / 2,
-              container.clientHeight / 2
-            );
-          }
-        } else {
-          overlay.hidden = true;
-        }
+        runtime.executeActions([{ [action]: id }]);
         return true;
       default:
         console.warn('[tap] неизвестное действие content:', action);
         return false;
     }
-  }
-
-  function setModelVisibleById(id, mode) {
-    const target = modelsById.get(String(id));
-    if (!target) {
-      console.warn('[tap] объект с id не найден:', id);
-      return false;
-    }
-    if (mode === 'show') target.setVisible(true);
-    else if (mode === 'hide') target.setVisible(false);
-    else target.setVisible(!target.object.visible);
-    return true;
-  }
-
-  /**
-   * Выполнить действие tap из конфига модели.
-   * Возвращает true, если хотя бы одно действие выполнено.
-   */
-  function applyObjectTap(inst) {
-    const action = inst?.config?.tap;
-    if (action === false) return false;
-
-    let did = false;
-
-    if (action === undefined || action === null || action === true) {
-      // По умолчанию тап перезапускает анимацию объекта
-      did = inst.triggerAnimation('') || did;
-    } else if (typeof action === 'object') {
-      if ('animation' in action && action.animation !== false && action.animation !== null) {
-        const clipName = typeof action.animation === 'string' ? action.animation : '';
-        did = (inst.triggerAnimation(clipName) || did);
-      }
-      for (const id of action.show || []) {
-        did = setModelVisibleById(id, 'show') || did;
-      }
-      for (const id of action.hide || []) {
-        did = setModelVisibleById(id, 'hide') || did;
-      }
-      for (const id of action.toggle || []) {
-        did = setModelVisibleById(id, 'toggle') || did;
-      }
-      if ('content' in action) {
-        did = applyContentAction(action.content) || did;
-      }
-    } else if (typeof action === 'string') {
-      did = inst.triggerAnimation(action) || did;
-    }
-
-    if (did) {
-      trackGoal('object_tap', { id: inst.id ?? '' });
-      console.log('[tap] объект:', inst.id ?? inst.config?.path ?? '—', 'action:', action);
-    }
-    return did;
   }
 
   /**
@@ -584,21 +529,16 @@ document.addEventListener('DOMContentLoaded', async () => {
       return false;
     }
 
-    // Успешно: ставим якорь и активируем контент
+    // Успешно: ставим якорь и сообщаем сценарию событие placed.
+    // Что именно показать/запустить — решают правила flow.
     lastAutoFailReason = '';
     scene.placeAtCss(cssX, cssY, w, h);
-    setModelsActive(true);
-    overlayEffect?.activate();
-
-    if (HAS_CONTENT && contentApi) {
-      contentShown = contentAutoShow;
-      overlay.hidden = !contentShown;
-      smoothX = null;
-      smoothY = null;
-      if (contentShown && APP_CONFIG.carouselFollow === false) {
-        contentApi.setFixedPosition(w / 2, h / 2);
-      }
-    }
+    emitFlow('placed', {
+      source,
+      anchor: { x: res.anchor.x, y: res.anchor.y },
+      css: { x: cssX, y: cssY },
+      points: res.points,
+    });
 
     setStatus('Отслеживание активно', 'ok');
     const prefix = source === 'marker' ? 'Метка найдена. ' : '';
@@ -697,11 +637,30 @@ document.addEventListener('DOMContentLoaded', async () => {
     const w = container.clientWidth;
     const h = container.clientHeight;
 
-    // 1. Тап по виртуальному 3D-объекту — действие из config.tap
+    // 1. Тап по виртуальному 3D-объекту — событие tap:<id> для сценария.
+    //    Объект интерактивен, если для него есть правило tap:<id> (или wildcard).
     if (tracker.placed) {
-      const picked = scene.pickObject(cssX, cssY, w, h, models);
+      const picked = scene.pickObject(
+        cssX,
+        cssY,
+        w,
+        h,
+        models,
+        (inst) => {
+          const id = getItemIdByInstance(inst);
+          return !!id && runtime.hasHandler(`tap:${id}`);
+        }
+      );
       if (picked) {
-        applyObjectTap(picked.instance);
+        const id = getItemIdByInstance(picked.instance);
+        if (id) {
+          trackGoal('object_tap', { id });
+          emitFlow(`tap:${id}`, {
+            itemId: id,
+            target: id,
+            instance: picked.instance,
+          });
+        }
         return;
       }
     }
@@ -730,14 +689,25 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   btnCopyDebug?.addEventListener('click', async () => {
     debug.resize();
+    const items = runtime.getSummary();
     const extra = [
       '--- App ---',
-      `Filter config: ${preset}`,
-      `Filter active: ${cameraFilter?.getPreset?.() ?? 'none'}`,
-      `Overlay: ${HAS_OVERLAY ? overlayCfg.effect : 'none'}`,
+      `Filter active: ${filterManager.getActivePreset()}`,
+      `Filters: ${
+        items.filter((it) => it.type === 'filter').map((it) => `${it.id}(${it.visible ? 'on' : 'off'})`).join('; ') || 'none'
+      }`,
+      `Overlay effects: ${
+        items.filter((it) => it.type === 'effect').map((it) => `${it.id}(${it.visible ? 'on' : 'off'})`).join('; ') || 'none'
+      }`,
+      `Content items: ${
+        items.map((it) => `${it.id}:${it.type}(${it.visible ? 'on' : 'off'})`).join('; ') || 'none'
+      }`,
       `Models: ${
         models.map(m => `${m.type}:${m.config.path} visible=${m.object.visible}`).join('; ') ||
         'none'
+      }`,
+      `Last flow events: ${
+        runtime.eventLog.slice(-5).map((e) => `${e.event}${e.handled ? '' : ' (unhandled)'}`).join('; ') || 'none'
       }`,
       `Camera: ${JSON.stringify(cameraControls.getCameraState())}`,
     ].join('\n');
@@ -747,42 +717,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       2200
     );
   });
-
-  // === HTML-оверлей следует за якорем ===
-  function updateContentPosition() {
-    if (!HAS_CONTENT || !contentApi) return;
-
-    if (!tracker.placed || !contentShown) {
-      overlay.hidden = true;
-      smoothX = null;
-      smoothY = null;
-      return;
-    }
-
-    overlay.hidden = false;
-
-    if (APP_CONFIG.carouselFollow === false) {
-      contentApi.reposition?.();
-      return;
-    }
-
-    const pos = scene.getAnchorScreenPosition(APP_CONFIG.contentAnchorHeight ?? 0.8);
-    if (!pos) return;
-
-    const off = APP_CONFIG.contentOffset || { x: 0, y: 0 };
-    const targetX = pos.x + (off.x ?? 0);
-    const targetY = pos.y + (off.y ?? 0);
-
-    if (smoothX === null) {
-      smoothX = targetX;
-      smoothY = targetY;
-    } else {
-      smoothX += (targetX - smoothX) * LERP_FACTOR;
-      smoothY += (targetY - smoothY) * LERP_FACTOR;
-    }
-
-    contentApi.setScreenPosition(smoothX, smoothY);
-  }
 
   // === Главный цикл рендера ===
   const clock = new THREE.Clock();
@@ -819,23 +753,14 @@ document.addEventListener('DOMContentLoaded', async () => {
       scene.updateAnchorFromCv(anchor.x, anchor.y, tracker.cvWidth, tracker.cvHeight);
     }
 
-    // 3. Эффекты/анимации
-    cameraFilter?.update(delta);
-    overlayEffect?.update(delta);
-
-    for (const inst of models) {
-      if (!inst.object.visible) continue;
-      if (inst.mixer) inst.mixer.update(delta);
-      if (inst.animation) inst.animation.update(delta);
-    }
+    // 3. Фильтры, эффекты, анимации и DOM-контент
+    filterManager.update(delta);
+    runtime.update(delta);
 
     scene.updateTransform();
     scene.render();
 
-    // 4. HTML-оверлей
-    updateContentPosition();
-
-    // 5. Диагностика
+    // 4. Диагностика
     const stats = { ...tracker.getDebugState(), fps };
     debug.update(stats);
     if (debug.visible) {
@@ -915,23 +840,33 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   // === Публичные ссылки для отладки ===
+  const legacyCarouselId = scenario.legacy?.carouselId || null;
   window.__AR_APP__ = {
     scene,
     tracker,
     cameraManager,
     cameraControls,
     debug,
+    runtime,
+    scenario,
+    filterManager,
     tryPlaceAt,
     applyObjectTap,
     applyContentAction,
     updateAutoPlacement,
     updateMarkerPlacement,
     resetPlacementTrigger,
-    get cameraFilter() { return cameraFilter; },
-    get overlayEffect() { return overlayEffect; },
+    get cameraFilter() { return filterManager.getActive(); },
+    get overlayEffect() { return primaryOverlayEffect; },
     get models() { return models; },
-    get contentApi() { return contentApi; },
+    get contentApi() {
+      return legacyCarouselId
+        ? runtime.getItem(legacyCarouselId)?.adapter?.api || null
+        : null;
+    },
     get placementMode() { return placementMode; },
-    get contentShown() { return contentShown; },
+    get contentShown() {
+      return legacyCarouselId ? runtime.isVisible(legacyCarouselId) : false;
+    },
   };
 });

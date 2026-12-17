@@ -197,6 +197,7 @@ export async function loadModels(config) {
           playDefaultGltf();
         }
         instance.animation?.resume();
+        instance.onOneShotFinished?.();
       };
       mixer.addEventListener('finished', gltfTapState.finished);
       return true;
@@ -220,7 +221,7 @@ export async function loadModels(config) {
 
       /**
        * Запустить анимацию по имени.
-       * Порядок: glTF-клип → процедурная tap-анимация → дефолтная.
+       * Порядок: glTF-клип → именованная процедурная анимация → дефолтная.
        * Пустое имя перезапускает дефолтную анимацию.
        */
       triggerAnimation(clipName = '') {
@@ -234,8 +235,8 @@ export async function loadModels(config) {
           return playGltfOnce(clip);
         }
 
-        if (clipName && this.animation?.triggerTap?.()) {
-          return true;
+        if (clipName) {
+          return this.animation?.triggerNamed?.(clipName) === true;
         }
         if (this.animation?.restartDefault?.()) {
           return true;
@@ -271,7 +272,21 @@ export async function loadModels(config) {
         : await loadAnimationModule(tapProcName, cfg.path))
       : null;
 
-    if (!defaultModule && !tapModule) continue;
+    // Именованные анимации, на которые ссылается flow ({ animate: [id, name] }).
+    const namedModules = {};
+    if (defaultName && defaultModule) namedModules[defaultName] = defaultModule;
+    if (tapProcName && tapModule) namedModules[tapProcName] = tapModule;
+
+    const flowNames = Array.isArray(cfg.flowAnimations) ? cfg.flowAnimations : [];
+    for (const animName of flowNames) {
+      if (!animName || animName === defaultName || animName === tapProcName) continue;
+      const module = await loadAnimationModule(animName, cfg.path);
+      if (module) namedModules[animName] = module;
+    }
+
+    const hasAnyAnimation =
+      !!defaultModule || !!tapModule || Object.keys(namedModules).length > 0;
+    if (!hasAnyAnimation) continue;
 
     let tapDuration = null;
     const durationSec = Number(tapCfg?.duration);
@@ -286,6 +301,8 @@ export async function loadModels(config) {
       model: inst.object,
       defaultModule,
       tapModule,
+      tapName: tapProcName,
+      namedModules,
       tapDuration,
       autoPlay: inst.autoPlay,
       enabled: false,

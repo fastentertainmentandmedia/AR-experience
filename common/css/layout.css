@@ -14,7 +14,7 @@
 /* Видео-элемент — источник кадров для WebGL.
    Держим его в DOM (не display:none), чтобы мобильные браузеры
    стабильно обновляли VideoTexture. */
-#ar-container video {
+#ar-container > #ar-video {
   position: absolute;
   left: 0;
   top: 0;
@@ -63,6 +63,27 @@
 }
 .ar-overlay[hidden] {
   display: none;
+}
+
+/* Базовый контейнер DOM-элемента контента (HTML, видео).
+   Это нулевая точка в якоре/на экране: адаптер двигает её через left/top.
+   Клики по пустой области проходят сквозь к canvas, интерактивные
+   дочерние элементы включают pointer-events сами (или через шаблон). */
+.ar-content-item {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  z-index: 1;
+  will-change: left, top;
+}
+.ar-content-item[hidden] {
+  display: none;
+}
+.ar-content-item > * {
+  pointer-events: auto;
 }
 
 /* HUD и кнопки — выше оверлея */

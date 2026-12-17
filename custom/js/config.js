@@ -2,6 +2,14 @@
 // [FILE: custom/js/config.js]
 // Конфиг заказчика. Меняется при копировании под нового клиента.
 // Вся общая логика лежит в common/, здесь — только кастомизация.
+//
+// Сценарий описывается декларативно:
+//   content — реестр элементов (модель, HTML, видео, фильтр, эффект);
+//   flow    — правила «событие -> условия -> действия».
+//
+// Старый формат (models, model, filter, overlay, carousel, slides,
+// models[].tap) тоже поддерживается и автоматически превращается
+// в такие же элементы и правила (см. common/js/flow/normalize-config.js).
 // ============================================================
 
 export const APP_CONFIG = {
@@ -29,15 +37,12 @@ export const APP_CONFIG = {
     cvHeight: 480,             // макс. высота кадра для OpenCV
   },
 
-  // === Триггер размещения объекта ===
+  // === Триггер размещения (создаёт якорь и событие placed) ===
   // mode:
-  //   'tap'    — объект ставится по тапу на поверхность (как раньше);
-  //   'auto'   — объект появляется сам в точке autoPoint (доли экрана)
-  //              после запуска камеры и загрузки OpenCV;
-  //   'marker' — объект появляется при обнаружении ArUco-метки.
-  //              Метка — только триггер появления и начального положения:
-  //              после размещения она больше не нужна, объект удерживает
-  //              обычный LK + гомография + ORB-трекинг.
+  //   'tap'    — якорь ставится по тапу на поверхность;
+  //   'auto'   — якорь ставится сам в точке autoPoint (доли экрана);
+  //   'marker' — якорь ставится при обнаружении ArUco-метки.
+  // Что показать/запустить после размещения — решает flow.placed.
   placement: {
     mode: 'marker',
 
@@ -61,94 +66,116 @@ export const APP_CONFIG = {
     },
   },
 
-  // === HTML-контент (AR-PROMO content module) ===
-  // false — content-carousel.js не подключается
-  // true  — подключается и показывает slides (custom/js/content-carousel.js)
-  carousel: false,
-
-  // true  — HTML-оверлей следует за спроецированным объектом
-  // false — фиксируется по центру экрана после размещения (как в AR-PROMO)
-  carouselFollow: false,
-
-  // true  — HTML-оверлей показывается сразу после размещения объекта
-  // false — скрыт до действия `content: 'show' | 'toggle'` по тапу на 3D-объект
-  contentAutoShow: false,
-
-  // Смещение HTML-оверлея относительно объекта (CSS px)
-  contentOffset: { x: 0, y: 0 },
-
-  // Высота точки привязки HTML-оверлея над поверхностью (в мировых единицах),
-  // чтобы карточка не перекрывала 3D-объект.
-  contentAnchorHeight: 0.45,
-
-  slides: [
-    { title: 'Подарок', text: 'Наведите камеру и коснитесь стола, чтобы разместить объект.', color: '#b4653a' },
-    { title: 'Свайп', text: 'Карточку можно листать свайпом или точками внизу.', color: '#6d27df' },
-    { title: 'Фото', text: 'Кнопка затвора сохраняет снимок с фильтром и объектом.', color: '#2f8f6b' },
-  ],
-
-  // === Фильтр камеры ===
-  // Пресеты в custom/assets/filters/<preset>.js:
-  // 'none' | 'sepia' | 'mono' | 'neonAsia'
-  filter: {
-    preset: 'none',
-  },
-
-  // === Шейдер-оверлей на поверхности под объектом ===
-  // Эффекты в custom/assets/overlays/<effect>.js:
-  // 'none' | 'waterRipples' | 'pulseRing'
-  overlay: {
-    effect: 'waterRipples',
-    color: '#6d27df',
-    size: 1.2,
-    offset: { x: 0, y: 0.02, z: 0 },
-    rotation: 0,
-  },
-
-  // === Модели / изображения на поверхности ===
-  // Можно задать один `model` или массив `models`.
-  // type: 'model' — GLB/GLTF (GLTFLoader + DRACO), 'image' — PNG/JPG плоскость
-  // id — имя объекта (для show/hide/toggle по тапу на другой объект)
-  // visible — показывать ли объект сразу после размещения (по умолчанию true)
-  // autoplay — запускать ли дефолтную анимацию сразу (по умолчанию true)
-  // scale — масштаб, rotation — поворот (рад), offset — смещение от точки тапа
-  // animation — дефолтная процедурная анимация (цикл) из
-  //             custom/assets/animations/<name>.js | 'none'.
-  //             Если не задана — объект не анимируется (но может играть
-  //             разовую анимацию по тапу, см. tap.animation).
-  // clip — имя дефолтной glTF-анимации (если не задано — первая из файла)
-  //
-  // tap — действие при тапе по виртуальному объекту (Raycaster):
-  //   false — объект не кликабельный;
-  //   не задано — перезапуск дефолтной анимации;
-  //   { animation: 'ИмяКлипа' | 'имя_файла' | '',
-  //     // 'ИмяКлипа' — glTF-клип, 'имя_файла' — анимация из
-  //     // custom/assets/animations/<name>.js; играет ОДИН раз, затем снова
-  //     // включается дефолтная анимация (или объект возвращается в исходную позу).
-  //     // '' или true — перезапуск дефолтной анимации.
-  //     duration: 1.2,               // опц.: длительность разовой анимации, сек
-  //     show: ['id'],                 // показать другие объекты
-  //     hide: ['id'],                 // скрыть другие объекты
-  //     toggle: ['id'],               // переключить видимость других объектов
-  //     content: 'next' | 'prev' | 'toggle' | 'show' | 'hide' | 0 } // HTML-оверлей (номер слайда)
-  models: [
-    {
-      id: 'gift',
+  // === Элементы контента ===
+  // id — имя элемента для flow. Поддерживаемые type:
+  //   'model'  — GLB/GLTF (GLTFLoader + DRACO)
+  //   'image'  — PNG/JPG плоскость на поверхности
+  //   'html'   — HTML-шаблон (custom/js/content/<template>.js) или html-строка
+  //   'video'  — <video> поверх AR-сцены
+  //   'filter' — фильтр камеры (custom/assets/filters/<preset>.js)
+  //   'effect' — шейдер-эффект на поверхности (custom/assets/overlays/<effect>.js)
+  content: {
+    gift: {
       type: 'model',
       path: './custom/assets/models/gift.glb',
       scale: 0.5,
       rotation: { x: 0, y: 0, z: 0 },
       offset: { x: 0, y: 0, z: 0 },
+      // Дефолтная процедурная анимация (цикл) из
+      // custom/assets/animations/<name>.js | 'none'.
       animation: 'giftBox',
+      // Дефолтный glTF-клип (если не задано — первая из файла)
       clip: '',
-      tap: {
-        animation: 'jump-spin',
-        content: 'next',
-      },
+      // Разовые анимации для flow ({ animate: [id, name] }) подгружаются
+      // автоматически из custom/assets/animations/<name>.js.
     },
-  ],
 
-  // Контактная тень под объектом (из Edge)
+    ripples: {
+      type: 'effect',
+      effect: 'waterRipples', // custom/assets/overlays/<effect>.js | 'none'
+      color: '#6d27df',
+      size: 1.2,
+      offset: { x: 0, y: 0.02, z: 0 },
+      rotation: 0,
+    },
+
+    giftInfo: {
+      type: 'html',
+      // Имя файла custom/js/content/gift-info.js (экспорт createContent).
+      // Можно вместо шаблона задать html: '<разметка>'.
+      template: 'gift-info',
+      attach: 'anchor',       // 'anchor' — следовать за якорем | 'screen' — экран
+      anchorHeight: 0.45,     // высота точки привязки над поверхностью
+      offset: { x: 0, y: -10 },
+    },
+
+    // Фильтры камеры (custom/assets/filters/<preset>.js):
+    // 'sepia' | 'mono' | 'neonAsia'. Активным может быть только один.
+    sepia: { type: 'filter', preset: 'sepia' },
+    mono: { type: 'filter', preset: 'mono' },
+    neonAsia: { type: 'filter', preset: 'neonAsia' },
+  },
+
+  // === Сценарий: событие -> условия (when) -> действия (do) ===
+  // События:
+  //   placed                     — якорь размещён;
+  //   tap:<id>                   — тап по 3D-объекту;
+  //   select:<id> {value}        — клик по HTML-элементу data-ar-event="select";
+  //   dismiss:<id>               — клик по HTML-элементу data-ar-event="dismiss";
+  //   finish:<id>                — завершилась разовая анимация;
+  //   ended:<id>                 — завершилось видео;
+  //   * / префикс:*              — wildcard-правила.
+  // Действия:
+  //   show / hide / toggle       — [id] или 'id';
+  //   animate                    — [id, имя_анимации] ('' — перезапуск дефолтной);
+  //   filter                     — preset/id фильтра или 'none';
+  //   slide / next / prev        — управление каруселью (HTML-шаблон);
+  //   command                    — [id, команда, payload?] для адаптера;
+  //   delay                      — пауза, мс;
+  //   emit                       — [событие, payload?];
+  //   call                       — вызов custom-действия из config.actions;
+  //   sequence / parallel        — вложенные блоки действий.
+  flow: {
+    placed: [
+      { show: ['gift', 'ripples'] },
+    ],
+
+    'tap:gift': [
+      { animate: ['gift', 'jump-spin'] },
+      { toggle: 'giftInfo' },
+    ],
+
+    'dismiss:giftInfo': [
+      { hide: 'giftInfo' },
+    ],
+
+    // Ветвление по значению из HTML-кнопки (data-ar-value).
+    'select:giftInfo': [
+      { when: { value: 'sepia' }, do: { filter: 'sepia' } },
+      { when: { value: 'mono' }, do: { filter: 'mono' } },
+      { when: { value: 'neonAsia' }, do: { filter: 'neonAsia' } },
+      { when: { value: 'none' }, do: { filter: 'none' } },
+    ],
+
+    // Пример реакции на окончание разовой анимации (раскомментируйте):
+    // 'finish:gift': [{ emit: ['gift-animation-finished'] }],
+    //
+    // Пример кастомного действия (сложная логика — в custom/, не в конфиге):
+    // 'select:giftInfo': [
+    //   { when: { value: 'special' }, do: { call: 'openSpecial' } },
+    // ],
+  },
+
+  // Custom-действия для { call: 'имя' }. Функция получает
+  // { runtime, services, event, eventPayload, payload, action }.
+  actions: {
+    // openSpecial({ services, runtime }) {
+    //   services.tracker.reset();
+    //   runtime.executeActions([{ hide: 'giftInfo' }]);
+    // },
+  },
+
+  // === Контактная тень под объектом ===
   shadow: {
     enabled: false,
     size: 0.8,

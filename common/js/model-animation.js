@@ -2,13 +2,15 @@
 // [FILE: common/js/model-animation.js]
 // Контроллер процедурных анимаций 3D-объекта.
 //
-// Поддерживает два слота:
+// Поддерживает:
 //   default — фоновая анимация, играет циклом после размещения;
-//   tap     — разовая анимация по тапу, после её окончания снова
-//             включается default (если он задан) или объект замирает.
+//   tap     — разовая анимация по тапу (или из flow), после её
+//             окончания снова включается default (если он задан)
+//             или объект замирает;
+//   named   — именованные разовые анимации из flow ({ animate: [id, name] }).
 //
 // Контракт модуля из custom/assets/animations/<name>.js:
-//   export function createAnimation({ model, basePosition, baseRotation }) {
+//   export function createAnimation({ model, basePosition, baseRotation, baseScale }) {
 //     return {
 //       update(delta, time) { ... }, // вызывается каждый кадр
 //       reset?() { ... },            // опционально: вернуть исходную позу
@@ -42,28 +44,41 @@ function createSlot({ model, animationModule, basePosition, baseRotation, baseSc
   };
 }
 
+function createEmptyController() {
+  return {
+    update() {},
+    activate() {},
+    deactivate() {},
+    restart() { return false; },
+    restartDefault() { return false; },
+    triggerTap() { return false; },
+    triggerNamed() { return false; },
+    pause() {},
+    resume() {},
+    getState() {
+      return {
+        mode: 'idle',
+        active: false,
+        hasDefault: false,
+        hasTap: false,
+        hasNamed: false,
+      };
+    },
+  };
+}
+
 export function createModelAnimation({
   model,
   animationModule = null,
   defaultModule = animationModule,
   tapModule = null,
+  tapName = null,
+  namedModules = {},
   tapDuration = null,
   autoPlay = true,
   enabled = true,
 } = {}) {
-  if (!model) {
-    return {
-      update() {},
-      activate() {},
-      deactivate() {},
-      restart() { return false; },
-      restartDefault() { return false; },
-      triggerTap() { return false; },
-      pause() {},
-      resume() {},
-      getState() { return { mode: 'idle', active: false, hasDefault: false, hasTap: false }; },
-    };
-  }
+  if (!model) return createEmptyController();
 
   // Базовая поза объекта до любых анимаций. Восстанавливаем её перед
   // каждым кадром, чтобы анимации не накапливали смещения/повороты/масштаб.
@@ -87,24 +102,46 @@ export function createModelAnimation({
     duration: tapDuration,
   });
 
-  if (!defaultSlot && !tapSlot) {
-    return {
-      update() {},
-      activate() {},
-      deactivate() {},
-      restart() { return false; },
-      restartDefault() { return false; },
-      triggerTap() { return false; },
-      pause() {},
-      resume() {},
-      getState() { return { mode: 'idle', active: false, hasDefault: false, hasTap: false }; },
-    };
+  // Именованные разовые анимации для действий flow.
+  const namedSlots = new Map();
+  if (tapSlot && tapName) namedSlots.set(String(tapName), tapSlot);
+
+  for (const [name, module] of Object.entries(namedModules || {})) {
+    if (!name || !module?.createAnimation || namedSlots.has(name)) continue;
+    if (module === defaultModule && defaultSlot) {
+      namedSlots.set(name, defaultSlot);
+      continue;
+    }
+    if (module === tapModule && tapSlot) {
+      namedSlots.set(name, tapSlot);
+      continue;
+    }
+    const slot = createSlot({
+      model,
+      animationModule: module,
+      basePosition,
+      baseRotation,
+      baseScale,
+    });
+    if (slot) namedSlots.set(name, slot);
   }
+
+  if (!defaultSlot && !tapSlot && namedSlots.size === 0) {
+    return createEmptyController();
+  }
+
+  const allSlots = () => {
+    const set = new Set(namedSlots.values());
+    if (defaultSlot) set.add(defaultSlot);
+    if (tapSlot) set.add(tapSlot);
+    return set;
+  };
 
   let active = enabled;
   let mode = 'idle';
   let defaultTime = 0;
   let tapTime = 0;
+  let currentOneShotSlot = tapSlot || namedSlots.values().next().value || null;
 
   function applyBasePose() {
     model.position.copy(basePosition);
@@ -114,6 +151,10 @@ export function createModelAnimation({
 
   function resetSlot(slot) {
     slot?.animation.reset?.();
+  }
+
+  function resetAllSlots() {
+    for (const slot of allSlots()) resetSlot(slot);
   }
 
   function startDefault() {
@@ -129,17 +170,21 @@ export function createModelAnimation({
     return true;
   }
 
-  function startTap() {
-    if (!tapSlot) return startDefault();
+  function startOneShot(slot) {
+    if (!slot) {
+      return defaultSlot ? startDefault() : false;
+    }
+    active = true;
     mode = 'tap';
     tapTime = 0;
+    currentOneShotSlot = slot;
     applyBasePose();
-    resetSlot(tapSlot);
+    resetSlot(slot);
     return true;
   }
 
-  function finishTap() {
-    resetSlot(tapSlot);
+  function finishOneShot() {
+    resetSlot(currentOneShotSlot);
     if (autoPlay && defaultSlot) {
       startDefault();
     } else {
@@ -157,8 +202,7 @@ export function createModelAnimation({
       } else {
         mode = 'idle';
         applyBasePose();
-        resetSlot(defaultSlot);
-        resetSlot(tapSlot);
+        resetAllSlots();
       }
     },
 
@@ -167,8 +211,7 @@ export function createModelAnimation({
       active = false;
       mode = 'idle';
       applyBasePose();
-      resetSlot(defaultSlot);
-      resetSlot(tapSlot);
+      resetAllSlots();
     },
 
     update(delta) {
@@ -181,30 +224,44 @@ export function createModelAnimation({
         return;
       }
 
-      if (mode === 'tap' && tapSlot) {
+      if (mode === 'tap' && currentOneShotSlot) {
         tapTime += delta;
-        if (tapTime >= tapSlot.duration) {
-          finishTap();
+        if (tapTime >= currentOneShotSlot.duration) {
+          finishOneShot();
           return;
         }
         applyBasePose();
-        tapSlot.animation.update(delta, tapTime);
+        currentOneShotSlot.animation.update(delta, tapTime);
       }
     },
 
-    /** Перезапустить дефолтную анимацию (или tap, если дефолтной нет). */
+    /** Перезапустить дефолтную анимацию (или разовую, если дефолтной нет). */
     restartDefault() {
       active = true;
       if (defaultSlot) return startDefault();
-      if (tapSlot) return startTap();
+      const fallback = tapSlot || namedSlots.values().next().value || null;
+      if (fallback) return startOneShot(fallback);
       return false;
     },
 
     /** Запустить разовую анимацию по тапу. */
     triggerTap() {
       active = true;
-      if (tapSlot) return startTap();
-      return startDefault();
+      const slot = tapSlot || namedSlots.values().next().value || null;
+      if (slot) return startOneShot(slot);
+      return defaultSlot ? startDefault() : false;
+    },
+
+    /**
+     * Запустить именованную разовую анимацию (процедурный файл).
+     * Возвращает false, если такой анимации у объекта нет.
+     */
+    triggerNamed(name) {
+      const key = name !== undefined && name !== null ? String(name) : '';
+      if (!key) return false;
+      const slot = namedSlots.get(key);
+      if (!slot) return false;
+      return startOneShot(slot);
     },
 
     /** Совместимость со старым API: перезапуск текущей/дефолтной анимации. */
@@ -236,7 +293,8 @@ export function createModelAnimation({
         active,
         hasDefault: !!defaultSlot,
         hasTap: !!tapSlot,
-        tapDuration: tapSlot?.duration ?? null,
+        hasNamed: namedSlots.size > 0,
+        tapDuration: currentOneShotSlot?.duration ?? null,
       };
     },
   };

@@ -3,7 +3,7 @@
 // Носитель контента: обычная карусель.
 // ============================================================
 
-export function initContent({ overlay, config, trackGoal }) {
+export function initContent({ overlay, config, trackGoal, onEvent }) {
   const slides = config.slides || [];
 
   const carousel = document.createElement('div');
@@ -73,7 +73,9 @@ export function initContent({ overlay, config, trackGoal }) {
     // страховка: если ширина ещё не измерена — меряем сейчас
     if (SLIDE_WIDTH <= 0) measureSlideWidth();
     // и если всё ещё 0 (элемент скрыт) — не двигаем, но обновим состояние
-    current = Math.max(0, Math.min(slides.length - 1, index));
+    const next = Math.max(0, Math.min(slides.length - 1, index));
+    const changed = next !== current;
+    current = next;
     const offset = -current * SLIDE_WIDTH;
     track.style.transform = `translateX(${offset}px)`;
     [...dots.children].forEach((d, i) => {
@@ -83,6 +85,9 @@ export function initContent({ overlay, config, trackGoal }) {
       slide.classList.toggle('active-slide', i === current);
     });
     trackGoal?.('slide_view', { number: current });
+    if (changed) {
+      onEvent?.('change', { value: current, index: current });
+    }
   }
 
   // === Свайп ===
@@ -153,6 +158,15 @@ export function initContent({ overlay, config, trackGoal }) {
   }
 
   return {
+    // DOM-корень карусели (нужен адаптеру для show/hide и data-item-id)
+    element: carousel,
+
+    // Пересчитать ширину слайдов и текущую позицию (после показа элемента)
+    refresh() {
+      measureSlideWidth();
+      slideTo(current);
+    },
+
     setScreenPosition(x, y) {
       if (frozenX !== null) return;
       const p = clampPosition(x, y);

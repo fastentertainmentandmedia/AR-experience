@@ -1,0 +1,70 @@
+/* ============================================================
+   [FILE: custom/css/content.css]
+   Стили HTML-контента заказчика (элементы из content в config.js).
+   ============================================================ */
+
+.gift-info {
+  position: relative;
+  width: 230px;
+  padding: 14px 34px 14px 16px;
+  border-radius: 14px;
+  background: rgba(18, 17, 36, 0.94);
+  color: #fff;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 13px;
+  line-height: 1.35;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+  transform: translate(-50%, -100%);
+  pointer-events: auto;
+}
+
+.gift-info strong {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 14px;
+}
+
+.gift-info span {
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.gift-info-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  font-size: 18px;
+  line-height: 22px;
+  cursor: pointer;
+}
+
+.gift-info-close:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.gift-info-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.gift-info-actions button {
+  padding: 5px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.gift-info-actions button:hover {
+  background: rgba(255, 255, 255, 0.2);
+}

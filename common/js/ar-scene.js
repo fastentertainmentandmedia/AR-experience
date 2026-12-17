@@ -104,8 +104,12 @@ export class ARScene {
    * Raycast по виртуальным объектам в CSS-точке экрана.
    * Возвращает { instance, hit } первого (ближайшего) интерактивного объекта
    * или null. HTML-оверлей сюда не входит — он обрабатывается DOM-событиями.
+   *
+   * isInteractive(inst) — опциональный фильтр (например, «есть ли обработчик
+   * tap:<id> в сценарии»). Если не передан, используется правило старого
+   * формата: объект кликабелен, если config.tap !== false.
    */
-  pickObject(cssX, cssY, rectW, rectH, instances = []) {
+  pickObject(cssX, cssY, rectW, rectH, instances = [], isInteractive = null) {
     if (!this.anchorRoot.visible) return null;
 
     const w = rectW ?? this.container.clientWidth;
@@ -124,7 +128,10 @@ export class ARScene {
     for (const inst of instances) {
       const root = inst?.object;
       if (!root || root.visible === false) continue;
-      if (inst.config?.tap === false) continue;
+      const interactive = typeof isInteractive === 'function'
+        ? isInteractive(inst)
+        : inst.config?.tap !== false;
+      if (!interactive) continue;
       roots.push(root);
       rootToInstance.set(root, inst);
     }
