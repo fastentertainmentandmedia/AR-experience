@@ -100,6 +100,47 @@ export class ARScene {
     return hit;
   }
 
+  /**
+   * Raycast по виртуальным объектам в CSS-точке экрана.
+   * Возвращает { instance, hit } первого (ближайшего) интерактивного объекта
+   * или null. HTML-оверлей сюда не входит — он обрабатывается DOM-событиями.
+   */
+  pickObject(cssX, cssY, rectW, rectH, instances = []) {
+    if (!this.anchorRoot.visible) return null;
+
+    const w = rectW ?? this.container.clientWidth;
+    const h = rectH ?? this.container.clientHeight;
+    if (!w || !h) return null;
+
+    const ndcX = (cssX / w) * 2 - 1;
+    const ndcY = -((cssY / h) * 2 - 1);
+    this._ndc.set(ndcX, ndcY);
+
+    this.scene.updateMatrixWorld(true);
+    this._raycaster.setFromCamera(this._ndc, this.camera);
+
+    const roots = [];
+    const rootToInstance = new Map();
+    for (const inst of instances) {
+      const root = inst?.object;
+      if (!root || root.visible === false) continue;
+      if (inst.config?.tap === false) continue;
+      roots.push(root);
+      rootToInstance.set(root, inst);
+    }
+    if (roots.length === 0) return null;
+
+    const hits = this._raycaster.intersectObjects(roots, true);
+    for (const hit of hits) {
+      let node = hit.object;
+      while (node && !rootToInstance.has(node)) node = node.parent;
+      if (node) {
+        return { instance: rootToInstance.get(node), hit };
+      }
+    }
+    return null;
+  }
+
   /** Поставить объект в CSS-точку тапа. true — если поверхность найдена. */
   placeAtCss(cssX, cssY, rectW, rectH) {
     const hit = this.screenPointOnSurface(cssX, cssY, rectW, rectH);

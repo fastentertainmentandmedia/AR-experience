@@ -12,7 +12,7 @@
 //   поэтому весь существующий код с глобальным `cv` работает без правок.
 // ============================================================
 
-const OPENCV_VERSION = '4.10.0-slim';
+const OPENCV_VERSION = '4.10.0-slim-2';
 
 const OPENCV_BASE = new URL(
   `../vendor/opencv/${OPENCV_VERSION}/`,

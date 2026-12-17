@@ -37,7 +37,7 @@ function Invoke-Aws {
   if ($LASTEXITCODE -ne 0) { throw "aws $($AwsArgs[0..1] -join ' ') failed" }
 }
 
-$opencvDir = Join-Path $repo 'common\vendor\opencv\4.10.0-slim'
+$opencvDir = Join-Path $repo 'common\vendor\opencv\4.10.0-slim-2'
 
 # 1. Статика приложения (без OpenCV — его загрузим отдельно с метаданными).
 $syncArgs = @(
@@ -49,9 +49,9 @@ $syncArgs = @(
   '--exclude', '.gitignore',
   '--exclude', '*.br',
   '--exclude', '*.gz',
-  '--exclude', 'common/vendor/opencv/4.10.0-slim/opencv.js',
-  '--exclude', 'common/vendor/opencv/4.10.0-slim/opencv_js.wasm',
-  '--exclude', 'common/vendor/opencv/4.10.0-slim/LICENSE'
+  '--exclude', 'common/vendor/opencv/4.10.0-slim-2/opencv.js',
+  '--exclude', 'common/vendor/opencv/4.10.0-slim-2/opencv_js.wasm',
+  '--exclude', 'common/vendor/opencv/4.10.0-slim-2/LICENSE'
 )
 if ($Delete) { $syncArgs += '--delete' }
 Invoke-Aws @syncArgs
@@ -74,8 +74,8 @@ foreach ($rel in @('service-worker.js', 'common/js/opencv-loader.js', 'common/js
 
 # 3. OpenCV: immutable-кэш на год + application/wasm + brotli.
 $immutable = 'public, max-age=31536000, immutable'
-$jsKey = if ($prefix) { "$target/common/vendor/opencv/4.10.0-slim/opencv.js" } else { "$target/common/vendor/opencv/4.10.0-slim/opencv.js" }
-$wasmKey = if ($prefix) { "$target/common/vendor/opencv/4.10.0-slim/opencv_js.wasm" } else { "$target/common/vendor/opencv/4.10.0-slim/opencv_js.wasm" }
+$jsKey = if ($prefix) { "$target/common/vendor/opencv/4.10.0-slim-2/opencv.js" } else { "$target/common/vendor/opencv/4.10.0-slim-2/opencv.js" }
+$wasmKey = if ($prefix) { "$target/common/vendor/opencv/4.10.0-slim-2/opencv_js.wasm" } else { "$target/common/vendor/opencv/4.10.0-slim-2/opencv_js.wasm" }
 
 if ($NoPrecompress) {
   Invoke-Aws s3 cp (Join-Path $opencvDir 'opencv.js') $jsKey `
@@ -99,9 +99,9 @@ if ($NoPrecompress) {
 # 4. Лицензия OpenCV (не обязательна для работы, но хорошая практика).
 $license = Join-Path $opencvDir 'LICENSE'
 if (Test-Path $license) {
-  $licKey = if ($prefix) { "$target/common/vendor/opencv/4.10.0-slim/LICENSE" } else { "$target/common/vendor/opencv/4.10.0-slim/LICENSE" }
+  $licKey = if ($prefix) { "$target/common/vendor/opencv/4.10.0-slim-2/LICENSE" } else { "$target/common/vendor/opencv/4.10.0-slim-2/LICENSE" }
   Invoke-Aws s3 cp $license $licKey --content-type 'text/plain; charset=utf-8' --cache-control 'public, max-age=86400' --metadata-directive REPLACE
 }
 
 Write-Host "Deployed to $target"
-Write-Host "Проверьте: curl -sI -H 'Accept-Encoding: br' https://<ваш-домен>/common/vendor/opencv/4.10.0-slim/opencv_js.wasm"
+Write-Host "Проверьте: curl -sI -H 'Accept-Encoding: br' https://<ваш-домен>/common/vendor/opencv/4.10.0-slim-2/opencv_js.wasm"

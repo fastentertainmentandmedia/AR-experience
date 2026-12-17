@@ -15,6 +15,10 @@ export const APP_CONFIG = {
   intro: {
     title: 'WebAR Витрина',
     text: 'Наведите камеру на поверхность и коснитесь её, чтобы разместить объект.',
+    // Тексты для автоматических режимов размещения (placement.mode).
+    // Если не заданы — используется text.
+    autoText: 'Наведите камеру на текстурированную поверхность — объект появится автоматически.',
+    markerText: 'Наведите камеру на ArUco-метку — объект появится автоматически.',
     button: 'ОК',
   },
 
@@ -25,14 +29,50 @@ export const APP_CONFIG = {
     cvHeight: 480,             // макс. высота кадра для OpenCV
   },
 
+  // === Триггер размещения объекта ===
+  // mode:
+  //   'tap'    — объект ставится по тапу на поверхность (как раньше);
+  //   'auto'   — объект появляется сам в точке autoPoint (доли экрана)
+  //              после запуска камеры и загрузки OpenCV;
+  //   'marker' — объект появляется при обнаружении ArUco-метки.
+  //              Метка — только триггер появления и начального положения:
+  //              после размещения она больше не нужна, объект удерживает
+  //              обычный LK + гомография + ORB-трекинг.
+  placement: {
+    mode: 'tap',
+
+    // Разрешить ручное переразмещение тапом по поверхности в режимах auto/marker
+    // (в режиме tap размещение тапом работает всегда)
+    allowTap: false,
+
+    // Точка авто-размещения для mode: 'auto' (доли ширины/высоты контейнера)
+    autoPoint: { x: 0.5, y: 0.62 },
+    retryMs: 500,
+
+    // ArUco-метка для mode: 'marker'.
+    // Словари: DICT_4X4_50, DICT_4X4_100, DICT_4X4_250, DICT_5X5_50, ...
+    // (полный список — в common/js/tracking/marker-detector.js).
+    marker: {
+      dictionary: 'DICT_4X4_50',
+      id: 0,              // номер метки; null или 'any' — любая из словаря
+      confirmFrames: 2,   // сколько сканов подряд метка должна быть видна
+      scanIntervalMs: 120,
+      minSize: 24,        // минимальная сторона метки в пикселях CV-кадра
+    },
+  },
+
   // === HTML-контент (AR-PROMO content module) ===
   // false — content-carousel.js не подключается
   // true  — подключается и показывает slides (custom/js/content-carousel.js)
-  carousel: true,
+  carousel: false,
 
   // true  — HTML-оверлей следует за спроецированным объектом
   // false — фиксируется по центру экрана после размещения (как в AR-PROMO)
-  carouselFollow: true,
+  carouselFollow: false,
+
+  // true  — HTML-оверлей показывается сразу после размещения объекта
+  // false — скрыт до действия `content: 'show' | 'toggle'` по тапу на 3D-объект
+  contentAutoShow: false,
 
   // Смещение HTML-оверлея относительно объекта (CSS px)
   contentOffset: { x: 0, y: 0 },
@@ -68,11 +108,24 @@ export const APP_CONFIG = {
   // === Модели / изображения на поверхности ===
   // Можно задать один `model` или массив `models`.
   // type: 'model' — GLB/GLTF (GLTFLoader + DRACO), 'image' — PNG/JPG плоскость
+  // id — имя объекта (для show/hide/toggle по тапу на другой объект)
+  // visible — показывать ли объект сразу после размещения (по умолчанию true)
+  // autoplay — запускать ли glTF-анимацию сразу (по умолчанию true)
   // scale — масштаб, rotation — поворот (рад), offset — смещение от точки тапа
   // animation — процедурная анимация из custom/assets/animations/<name>.js | 'none'
   // clip — имя glTF-анимации (если не задано — первая из файла)
+  //
+  // tap — действие при тапе по виртуальному объекту (Raycaster):
+  //   false — объект не кликабельный;
+  //   не задано — перезапуск анимации объекта;
+  //   { animation: 'ИмяКлипа' | '' ,  // '' / true — текущий или первый клип / проц. анимация
+  //     show: ['id'],                 // показать другие объекты
+  //     hide: ['id'],                 // скрыть другие объекты
+  //     toggle: ['id'],               // переключить видимость других объектов
+  //     content: 'next' | 'prev' | 'toggle' | 'show' | 'hide' | 0 } // HTML-оверлей (номер слайда)
   models: [
     {
+      id: 'gift',
       type: 'model',
       path: './custom/assets/models/gift.glb',
       scale: 0.5,
@@ -80,6 +133,10 @@ export const APP_CONFIG = {
       offset: { x: 0, y: 0, z: 0 },
       animation: 'giftBox',
       clip: '',
+      tap: {
+        animation: '',
+        content: 'next',
+      },
     },
   ],
 

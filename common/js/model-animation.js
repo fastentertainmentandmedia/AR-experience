@@ -22,6 +22,7 @@ export function createModelAnimation({ model, animationModule, enabled = true })
       update() {},
       activate() {},
       deactivate() {},
+      restart() {},
       dispose() {},
     };
   }
@@ -57,6 +58,14 @@ export function createModelAnimation({ model, animationModule, enabled = true })
     deactivate() {
       active = false;
       // Сброс к базовой позиции при выключении
+      model.position.copy(basePosition);
+      model.rotation.copy(baseRotation);
+      animation.reset?.();
+    },
+    /** Перезапустить процедурную анимацию с начала (например, по тапу). */
+    restart() {
+      active = true;
+      animTime = 0;
       model.position.copy(basePosition);
       model.rotation.copy(baseRotation);
       animation.reset?.();

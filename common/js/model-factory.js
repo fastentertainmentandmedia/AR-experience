@@ -63,7 +63,11 @@ export async function loadModels(config) {
     const root = new THREE.Group();
     root.name = `surface-${type}-${instances.length}`;
 
+    const baseVisible = cfg.visible !== false;
+    const autoPlay = cfg.autoplay !== false;
     let mixer = null;
+    let gltfAnimations = [];
+    let defaultClip = null;
 
     try {
       if (type === 'model') {
@@ -71,14 +75,19 @@ export async function loadModels(config) {
         const model = cloneSkeleton(gltf.scene);
         root.add(model);
 
-        if (gltf.animations?.length > 0) {
-          const clip =
-            (cfg.clip && THREE.AnimationClip.findByName(gltf.animations, cfg.clip)) ||
-            gltf.animations[0];
-          if (clip) {
+        gltfAnimations = gltf.animations ?? [];
+        if (gltfAnimations.length > 0) {
+          defaultClip =
+            (cfg.clip && THREE.AnimationClip.findByName(gltfAnimations, cfg.clip)) ||
+            gltfAnimations[0];
+          if (defaultClip) {
             mixer = new THREE.AnimationMixer(model);
-            const action = mixer.clipAction(clip);
-            action.play();
+            const action = mixer.clipAction(defaultClip);
+            if (autoPlay) {
+              action.play();
+            } else {
+              action.paused = true;
+            }
           }
         }
       } else {
@@ -115,15 +124,45 @@ export async function loadModels(config) {
     root.scale.setScalar(scale);
     root.rotation.set(rotation.x, rotation.y, rotation.z);
     root.position.set(offset.x ?? 0, offset.y ?? 0, offset.z ?? 0);
+    root.visible = baseVisible;
 
     const instance = {
+      id: cfg.id ?? null,
       config: cfg,
       type,
       object: root,
       mixer,
+      gltfAnimations,
+      defaultClip,
       animation: null,
+      baseVisible,
+      autoPlay,
+
       setVisible(visible) {
         root.visible = visible;
+      },
+
+      /** Перезапустить glTF-клип (по имени) или процедурную анимацию. */
+      triggerAnimation(clipName = '') {
+        if (mixer && gltfAnimations.length > 0) {
+          const clip =
+            (clipName &&
+              THREE.AnimationClip.findByName(gltfAnimations, clipName)) ||
+            defaultClip ||
+            gltfAnimations[0];
+          if (clip) {
+            const action = mixer.clipAction(clip);
+            action.reset();
+            action.paused = false;
+            action.play();
+            return true;
+          }
+        }
+        if (this.animation) {
+          this.animation.restart();
+          return true;
+        }
+        return false;
       },
     };
 

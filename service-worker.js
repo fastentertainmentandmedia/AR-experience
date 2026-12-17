@@ -10,7 +10,7 @@
 // собственном домене за CDN: все URL разрешаются от scope воркера.
 // ============================================================
 
-const SW_VERSION = 'v1';
+const SW_VERSION = 'v3';
 const CACHE_PREFIX = 'ar-experience';
 const SHELL_CACHE = `${CACHE_PREFIX}-shell-${SW_VERSION}`;
 const OPENCV_CACHE = `${CACHE_PREFIX}-opencv-${SW_VERSION}`;
@@ -18,8 +18,8 @@ const STATIC_CACHE = `${CACHE_PREFIX}-static-${SW_VERSION}`;
 
 const PRECACHE_PATHS = ['./index.html', './privacy.html'];
 const OPENCV_PRECACHE_PATHS = [
-  './common/vendor/opencv/4.10.0-slim/opencv.js',
-  './common/vendor/opencv/4.10.0-slim/opencv_js.wasm',
+  './common/vendor/opencv/4.10.0-slim-2/opencv.js',
+  './common/vendor/opencv/4.10.0-slim-2/opencv_js.wasm',
 ];
 const INDEX_URL = new URL('./index.html', self.registration.scope).href;
 

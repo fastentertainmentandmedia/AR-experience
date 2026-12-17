@@ -1,10 +1,11 @@
-﻿# ============================================================
+# ============================================================
 # [FILE: scripts/build-opencv-slim.ps1]
 # Сборка slim OpenCV.js 4.10.0 через официальный build_js.py.
 #
 #   --build_wasm --disable_single_file
 #   --config scripts/opencv-slim.config.py  (кастомный whitelist)
-#   BUILD_LIST = core,imgproc,video,calib3d,features2d,flann,js
+#   BUILD_LIST = core,imgproc,objdetect,video,calib3d,features2d,flann,js
+#   objdetect/aruco нужен для placement.mode = 'marker' и marker.html.
 #
 # Требования: git, python, cmake, ninja, node.
 # На Windows build_js.py вызывает `make`; скрипт кладёт рядом
@@ -12,7 +13,7 @@
 # ============================================================
 param(
   [string]$WorkDir = (Join-Path $env:TEMP 'opencv-slim-build'),
-  [string]$OutDir = (Join-Path $PSScriptRoot '..\common\vendor\opencv\4.10.0-slim'),
+  [string]$OutDir = (Join-Path $PSScriptRoot '..\common\vendor\opencv\4.10.0-slim-2'),
   [string]$EmsdkVersion = '3.1.54',
   [string]$OpenCvVersion = '4.10.0',
   [int]$Jobs = 12,
@@ -119,7 +120,7 @@ python "$buildScript" "$buildDir" ^
   --cmake_option=-G ^
   --cmake_option=Ninja ^
   --cmake_option=-DCMAKE_TOOLCHAIN_FILE=$toolchain ^
-  --cmake_option=-DBUILD_LIST=core,imgproc,video,calib3d,features2d,flann,js ^
+  --cmake_option=-DBUILD_LIST=core,imgproc,objdetect,video,calib3d,features2d,flann,js ^
   --cmake_option=-DBUILD_TESTS=OFF ^
   --cmake_option=-DBUILD_PERF_TESTS=OFF ^
   --cmake_option=-DBUILD_EXAMPLES=OFF ^

@@ -1,7 +1,8 @@
-# Slim OpenCV.js whitelist for AR surface tracking.
+# Slim OpenCV.js whitelist for AR surface tracking + ArUco marker trigger.
 # Build: build_js.py --build_wasm --disable_single_file --config <this file>
 #
 # Only bindings used by common/js/tracking/*.js are exported.
+# objdetect/aruco is used only in placement.mode === 'marker' and on marker.html.
 # Core value types (Mat, Point, Size, Scalar, TermCriteria, KeyPoint, DMatch,
 # KeyPointVector, DMatchVectorVector) are registered unconditionally in
 # modules/js/src/core_bindings.cpp and do not need to be listed here.
@@ -18,6 +19,33 @@ imgproc = {
         'circle',
         'cvtColor',
         'goodFeaturesToTrack',
+    ],
+}
+
+objdetect = {
+    '': [
+        'getPredefinedDictionary',
+    ],
+    'aruco_Dictionary': [
+        'Dictionary',
+        'getDistanceToId',
+        'generateImageMarker',
+        'getByteListFromBits',
+        'getBitsFromByteList',
+    ],
+    'aruco_DetectorParameters': [
+        'DetectorParameters',
+    ],
+    'aruco_RefineParameters': [
+        'RefineParameters',
+    ],
+    'aruco_ArucoDetector': [
+        'ArucoDetector',
+        'detectMarkers',
+        'refineDetectedMarkers',
+        'setDictionary',
+        'setDetectorParameters',
+        'setRefineParameters',
     ],
 }
 
@@ -78,4 +106,4 @@ features2d = {
     ],
 }
 
-white_list = makeWhiteList([core, imgproc, video, calib3d, features2d])
+white_list = makeWhiteList([core, imgproc, objdetect, video, calib3d, features2d])

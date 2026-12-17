@@ -2,7 +2,7 @@
 
 Схема: пользователь → ваш домен → CDN VK Cloud → S3 Cloud.ru (origin).
 Приложение и OpenCV лежат в одном бакете; `opencv.js`/`opencv_js.wasm` —
-в версионированной папке `common/vendor/opencv/4.10.0-slim/`, поэтому для
+в версионированной папке `common/vendor/opencv/4.10.0-slim-2/`, поэтому для
 них безопасно отдавать `Cache-Control: public, max-age=31536000, immutable`.
 
 ## 1. Загрузка файлов
@@ -47,8 +47,8 @@ aws configure --profile cloudru
 В AWS CLI:
 
 ```powershell
-aws s3 cp .\common\vendor\opencv\4.10.0-slim\opencv_js.wasm.br `
-  s3://<bucket>/common/vendor/opencv/4.10.0-slim/opencv_js.wasm `
+aws s3 cp .\common\vendor\opencv\4.10.0-slim-2\opencv_js.wasm.br `
+  s3://<bucket>/common/vendor/opencv/4.10.0-slim-2/opencv_js.wasm `
   --content-type application/wasm `
   --content-encoding br `
   --cache-control "public, max-age=31536000, immutable" `
@@ -79,7 +79,7 @@ aws s3 cp .\common\vendor\opencv\4.10.0-slim\opencv_js.wasm.br `
 ```powershell
 # WASM: тип, сжатие, immutable-кэш
 curl.exe -sI -H "Accept-Encoding: br" `
-  https://<ваш-домен>/common/vendor/opencv/4.10.0-slim/opencv_js.wasm
+  https://<ваш-домен>/common/vendor/opencv/4.10.0-slim-2/opencv_js.wasm
 
 # Ожидаемо:
 #   content-type: application/wasm
@@ -99,7 +99,7 @@ curl.exe -sI -H "Accept-Encoding: br" `
 ## 5. Инвалидация при обновлении OpenCV
 
 1. Пересоберите `scripts/build-opencv-slim.ps1` (или возьмите новую версию).
-2. Поднимите версию в пути (`4.10.0-slim` → `4.10.0-slim-2`) и в
+2. Поднимите версию в пути (`4.10.0-slim-2` → `4.10.0-slim-3`) и в
    `common/js/opencv-loader.js` (`OPENCV_VERSION`).
 3. Поднимите `SW_VERSION` в `service-worker.js`.
 4. Задеплойте. Старые immutable-файлы можно удалить из S3 и CDN-кэша

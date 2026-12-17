@@ -10,6 +10,7 @@
 
 import { FeatureTracker } from './feature-tracker.js';
 import { ObjectPlacement } from './object-placement.js';
+import { MarkerDetector, resolveDictionaryId } from './marker-detector.js';
 import { cssToCv } from '../screen-mapping.js';
 
 const SEARCH_RADIUS = 100;
@@ -44,6 +45,48 @@ export class SurfaceTracker {
 
     // Переиспользуемый RGBA-буфер для getImageData (без cv.imread/imgcodecs).
     this._srcMat = null;
+
+    // ArUco-детектор создаётся лениво только в режиме marker.
+    this._markerDetector = null;
+    this._markerKey = null;
+  }
+
+  /**
+   * Найти ArUco-метку в текущем кадре (для режима placement.mode === 'marker').
+   * Использует отдельный grayscale-кадр, не меняя состояние LK-трекера.
+   */
+  detectMarker(markerConfig = {}) {
+    if (!this.isCvReady() || !this.video.videoWidth) return null;
+
+    const dictionaryId = resolveDictionaryId(markerConfig.dictionary);
+    const targetId =
+      markerConfig.id === null ||
+      markerConfig.id === undefined ||
+      markerConfig.id === 'any'
+        ? null
+        : Number(markerConfig.id);
+    const key = `${dictionaryId}:${targetId}`;
+
+    if (!this._markerDetector || this._markerKey !== key) {
+      this._markerDetector?.dispose();
+      this._markerDetector = new MarkerDetector({
+        dictionary: dictionaryId,
+        id: targetId,
+      });
+      this._markerKey = key;
+    }
+
+    const gray = this._getGrayFrame();
+    if (!gray) return null;
+    try {
+      const found = this._markerDetector.detect(gray);
+      if (!found) return null;
+      const minSize = Number(markerConfig.minSize ?? 24);
+      if (minSize > 0 && found.size < minSize) return null;
+      return found;
+    } finally {
+      gray.delete();
+    }
   }
 
   isCvReady() {
@@ -191,6 +234,9 @@ export class SurfaceTracker {
     this.tracker.reset();
     this.tracker.releaseReference();
     this._releaseSrcMat();
+    this._markerDetector?.dispose();
+    this._markerDetector = null;
+    this._markerKey = null;
     this.placed = false;
     this.trackingActive = false;
     this.skipFrames = 0;

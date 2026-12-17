@@ -66,10 +66,10 @@ export function initContent({ overlay, config, trackGoal }) {
   }
   requestAnimationFrame(() => {
     measureSlideWidth();
-    goTo(current); // выставим позицию, когда ширина известна
+    slideTo(current); // выставим позицию, когда ширина известна
   });
 
-  function goTo(index) {
+  function slideTo(index) {
     // страховка: если ширина ещё не измерена — меряем сейчас
     if (SLIDE_WIDTH <= 0) measureSlideWidth();
     // и если всё ещё 0 (элемент скрыт) — не двигаем, но обновим состояние
@@ -105,9 +105,9 @@ export function initContent({ overlay, config, trackGoal }) {
     track.style.transition = 'transform 0.25s ease';
     const dx = x - startX;
     const th = SLIDE_WIDTH * 0.25;
-    if (dx < -th) goTo(current + 1);
-    else if (dx > th) goTo(current - 1);
-    else goTo(current);
+    if (dx < -th) slideTo(current + 1);
+    else if (dx > th) slideTo(current - 1);
+    else slideTo(current);
   }
 
   carousel.addEventListener('touchstart', e => onStart(e.touches[0].clientX), { passive: true });
@@ -124,14 +124,14 @@ export function initContent({ overlay, config, trackGoal }) {
   [...dots.children].forEach((d, i) => {
     d.addEventListener('click', () => {
       track.style.transition = 'transform 0.25s ease';
-      goTo(i);
+      slideTo(i);
     });
   });
 
   // === Resize ===
   window.addEventListener('resize', () => {
     measureSlideWidth();
-    goTo(current);
+    slideTo(current);
   });
 
   // Держим карточку в пределах экрана (с учётом статус-бара сверху
@@ -172,6 +172,26 @@ export function initContent({ overlay, config, trackGoal }) {
         carousel.style.left = `${p.x}px`;
         carousel.style.top = `${p.y}px`;
       }
+    },
+    // === Управление слайдами (для тапа по 3D-объектам) ===
+    next() {
+      track.style.transition = 'transform 0.25s ease';
+      slideTo(current + 1);
+    },
+    prev() {
+      track.style.transition = 'transform 0.25s ease';
+      slideTo(current - 1);
+    },
+    goTo(index) {
+      track.style.transition = 'transform 0.25s ease';
+      ensureWidth();
+      slideTo(index);
+    },
+    getCurrent() {
+      return current;
+    },
+    getCount() {
+      return slides.length;
     },
   };
 }
