@@ -39,7 +39,7 @@ export const APP_CONFIG = {
   //              после размещения она больше не нужна, объект удерживает
   //              обычный LK + гомография + ORB-трекинг.
   placement: {
-    mode: 'tap',
+    mode: 'marker',
 
     // Разрешить ручное переразмещение тапом по поверхности в режимах auto/marker
     // (в режиме tap размещение тапом работает всегда)
@@ -134,7 +134,7 @@ export const APP_CONFIG = {
       animation: 'giftBox',
       clip: '',
       tap: {
-        animation: '',
+        animation: 'spin',
         content: 'next',
       },
     },
@@ -142,11 +142,11 @@ export const APP_CONFIG = {
 
   // Контактная тень под объектом (из Edge)
   shadow: {
-    enabled: true,
+    enabled: false,
     size: 0.8,
   },
 
   // Кнопки Debug / Copy Debug (диагностика из Edge).
   // В продакшене лучше false.
-  debugTools: true,
+  debugTools: false,
 };
