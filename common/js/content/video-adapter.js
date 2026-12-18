@@ -4,11 +4,13 @@
 //
 // По умолчанию размещается по центру экрана (attach: 'screen'),
 // но может следовать за якорем (attach: 'anchor').
-// Событие окончания: ended:<id>.
+//
+// События: ended:<id>, tap:<id>, finish:<id> (после разовой анимации).
 // ============================================================
 
 import { createDomPositioner } from './positioner.js';
 import { createVideoShaderCanvas } from './video-shader.js';
+import { createVideoAnimation } from './video-animation.js';
 
 function normalizeScale(value) {
   const num = Number(value);
@@ -51,7 +53,14 @@ function normalizeKeyMode(value, fallback = null) {
   return Number.isFinite(num) ? num : fallback;
 }
 
-export async function createVideoAdapter({ item, overlay, container, scene, emit }) {
+export async function createVideoAdapter({
+  item,
+  overlay,
+  container,
+  scene,
+  emit,
+  hasTapHandler,
+}) {
   const cfg = item.config || {};
 
   const wrapper = document.createElement('div');
@@ -122,7 +131,6 @@ export async function createVideoAdapter({ item, overlay, container, scene, emit
     const canvas = shaderCanvas.canvas;
     applyBoxStyles(canvas, cfg);
     canvas.style.display = 'block';
-    canvas.style.pointerEvents = 'none';
 
     // Видео остаётся в DOM и продолжает играть, но не показывается:
     // на экран выводится canvas с обработанными кадрами.
@@ -130,14 +138,55 @@ export async function createVideoAdapter({ item, overlay, container, scene, emit
     video.style.left = '0';
     video.style.top = '0';
     video.style.opacity = '0';
-    video.style.pointerEvents = 'none';
   }
+
+  // Видео кликабельно, если для него есть правило tap:<id>
+  // (или tap не отключён явно через tap: false).
+  const clickable = typeof hasTapHandler === 'function'
+    ? hasTapHandler(item.id)
+    : cfg.tap !== false;
+
+  if (shaderCanvas) {
+    shaderCanvas.canvas.style.pointerEvents = clickable ? 'auto' : 'none';
+    if (clickable) shaderCanvas.canvas.style.cursor = 'pointer';
+    video.style.pointerEvents = 'none';
+  } else {
+    // controls требуют pointer-events даже без tap-правила.
+    video.style.pointerEvents = (clickable || cfg.controls === true) ? 'auto' : 'none';
+    if (clickable) video.style.cursor = 'pointer';
+  }
+
+  const animationTargets = [video];
+  if (shaderCanvas) animationTargets.push(shaderCanvas.canvas);
+
+  const videoAnimation = await createVideoAnimation({
+    cfg,
+    elements: animationTargets,
+    emitFinish: (kind) => {
+      if (wrapper.hidden) return;
+      emit(`finish:${item.id}`, {
+        itemId: item.id,
+        target: item.id,
+        kind,
+      });
+    },
+  });
 
   const emitEnded = () => {
     if (wrapper.hidden) return;
     emit(`ended:${item.id}`, { itemId: item.id, target: item.id });
   };
   video.addEventListener('ended', emitEnded);
+
+  const onTap = () => {
+    if (wrapper.hidden || !clickable) return;
+    emit(`tap:${item.id}`, {
+      itemId: item.id,
+      target: item.id,
+      source: 'video',
+    });
+  };
+  wrapper.addEventListener('click', onTap);
 
   wrapper.appendChild(video);
   if (shaderCanvas) wrapper.appendChild(shaderCanvas.canvas);
@@ -185,12 +234,14 @@ export async function createVideoAdapter({ item, overlay, container, scene, emit
       positioner.update();
       if (cfg.autoplay !== false) playFromStart();
       shaderCanvas?.render(0);
+      videoAnimation?.activate();
       return true;
     },
 
     hide() {
       wrapper.hidden = true;
       positioner.reset();
+      videoAnimation?.deactivate();
       video.pause();
       if (cfg.resetOnHide !== false) {
         try {
@@ -206,6 +257,14 @@ export async function createVideoAdapter({ item, overlay, container, scene, emit
       if (wrapper.hidden) return;
       positioner.update();
       shaderCanvas?.render(delta);
+      videoAnimation?.update(delta);
+    },
+
+    animate(name = '') {
+      if (!videoAnimation) return false;
+      return name
+        ? videoAnimation.triggerNamed(name)
+        : videoAnimation.restartDefault();
     },
 
     command(name) {
@@ -228,7 +287,9 @@ export async function createVideoAdapter({ item, overlay, container, scene, emit
     },
 
     dispose() {
+      wrapper.removeEventListener('click', onTap);
       video.removeEventListener('ended', emitEnded);
+      videoAnimation?.dispose();
       video.pause();
       video.removeAttribute('src');
       video.load?.();

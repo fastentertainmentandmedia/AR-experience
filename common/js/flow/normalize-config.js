@@ -271,7 +271,11 @@ export function normalizeScenarioConfig(rawConfig = {}) {
 
   // === Совместимость: tap из старых моделей/контента -> правила flow ===
   for (const item of items) {
-    if (item.type !== 'model' && item.type !== 'image') continue;
+    if (
+      item.type !== 'model'
+      && item.type !== 'image'
+      && item.type !== 'video'
+    ) continue;
 
     const tap = item.config.tap;
     if (tap === false) continue;
@@ -280,8 +284,10 @@ export function normalizeScenarioConfig(rawConfig = {}) {
     if (hasOwn(flow, eventName)) continue;
 
     if (tap === undefined || tap === null || tap === true) {
-      // Старое поведение: тап перезапускает дефолтную анимацию модели.
-      if (item.type === 'model') flow[eventName] = [{ animate: item.id }];
+      // Старое поведение: тап перезапускает дефолтную анимацию модели/видео.
+      if (item.type === 'model' || item.type === 'video') {
+        flow[eventName] = [{ animate: item.id }];
+      }
       continue;
     }
 
@@ -302,6 +308,33 @@ export function normalizeScenarioConfig(rawConfig = {}) {
     for (const id of toIdList(tap.show)) actions.push({ show: id });
     for (const id of toIdList(tap.hide)) actions.push({ hide: id });
     for (const id of toIdList(tap.toggle)) actions.push({ toggle: id });
+
+    if ('animate' in tap) {
+      const anim = tap.animate;
+      const list = Array.isArray(anim) && Array.isArray(anim[0]) ? anim : [anim];
+      for (const value of list) actions.push({ animate: value });
+    }
+
+    if ('emit' in tap) {
+      const value = tap.emit;
+      const isEventWithPayload =
+        Array.isArray(value)
+        && value.length === 2
+        && typeof value[0] === 'string'
+        && value[1] && typeof value[1] === 'object';
+      if (isEventWithPayload) {
+        actions.push({ emit: value });
+      } else if (Array.isArray(value)) {
+        for (const name of value) {
+          if (typeof name === 'string' && name) actions.push({ emit: name });
+        }
+      } else if (typeof value === 'string' && value) {
+        actions.push({ emit: value });
+      }
+    }
+
+    if ('call' in tap) actions.push({ call: tap.call });
+    if ('command' in tap) actions.push({ command: tap.command });
 
     if ('content' in tap) {
       const contentAction = tap.content;
@@ -326,11 +359,11 @@ export function normalizeScenarioConfig(rawConfig = {}) {
     if (actions.length > 0) flow[eventName] = actions;
   }
 
-  // === Какие процедурные анимации нужно предзагрузить моделям ===
+  // === Какие процедурные анимации нужно предзагрузить моделям/видео ===
   const animationNames = new Map();
   collectAnimations(flow, animationNames);
   for (const item of items) {
-    if (item.type !== 'model') continue;
+    if (item.type !== 'model' && item.type !== 'video') continue;
     const names = animationNames.get(item.id);
     if (names && names.size > 0) {
       item.config.flowAnimations = [...names];

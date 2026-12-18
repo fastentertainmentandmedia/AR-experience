@@ -37,17 +37,21 @@ export const APP_CONFIG = {
       src: './custom/assets/video/rocket.mp4',
       attach: 'anchor',
       shader: 'chromaKeyAR',
-      keyMode: 2,
-      loop: true,
       scale: 2,
-      offset: { x: -400, y: -400 },
+      animation: 'giftBox',
+      loop: true,
     }
   },
   flow: {
     placed: [
       {
         show: ['rocket']
-      },
+      }
+    ],
+    'tap:rocket': [
+      {
+        animate: ['rocket', 'jump-spin']
+      }
     ]
   },
   actions: {},

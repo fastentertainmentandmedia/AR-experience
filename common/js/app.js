@@ -267,6 +267,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         container,
         scene,
         emit: emitFlow,
+        hasTapHandler: (id) => runtime.hasHandler(`tap:${id}`),
       });
       runtime.registerItem(adapter);
     } catch (err) {
