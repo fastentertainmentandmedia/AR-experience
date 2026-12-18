@@ -11,7 +11,7 @@
 // собственном домене за CDN: все URL разрешаются от scope воркера.
 // ============================================================
 
-const SW_VERSION = 'v12';
+const SW_VERSION = 'v13';
 const CACHE_PREFIX = 'ar-experience';
 const SHELL_CACHE = `${CACHE_PREFIX}-shell-${SW_VERSION}`;
 const OPENCV_CACHE = `${CACHE_PREFIX}-opencv-${SW_VERSION}`;

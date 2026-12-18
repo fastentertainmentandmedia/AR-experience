@@ -10,6 +10,11 @@
 import { createDomPositioner } from './positioner.js';
 import { createVideoShaderCanvas } from './video-shader.js';
 
+function normalizeScale(value) {
+  const num = Number(value);
+  return Number.isFinite(num) ? num : 1;
+}
+
 function applyBoxStyles(element, cfg) {
   if (cfg.width !== undefined) {
     element.style.width = typeof cfg.width === 'number' ? `${cfg.width}px` : String(cfg.width);
@@ -21,6 +26,13 @@ function applyBoxStyles(element, cfg) {
   }
   if (cfg.radius !== undefined) {
     element.style.borderRadius = typeof cfg.radius === 'number' ? `${cfg.radius}px` : String(cfg.radius);
+  }
+  const scale = normalizeScale(cfg.scale);
+  if (scale !== 1) {
+    // Масштабируем от верхнего левого угла — как width/height,
+    // чтобы позиция, заданная offset/at/anchor, оставалась на месте.
+    element.style.transformOrigin = '0 0';
+    element.style.transform = `scale(${scale})`;
   }
 }
 

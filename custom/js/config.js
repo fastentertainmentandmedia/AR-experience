@@ -39,8 +39,7 @@ export const APP_CONFIG = {
       shader: 'chromaKeyAR',
       keyMode: 2,
       loop: true,
-      width: 900,
-      height: 750,
+      scale: 2,
       offset: { x: -400, y: -400 },
     }
   },
