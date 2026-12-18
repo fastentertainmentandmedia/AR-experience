@@ -57,7 +57,8 @@ export function createVideoShaderCanvas({
     antialias: false,
     depth: false,
     stencil: false,
-    preserveDrawingBuffer: false,
+    // Нужно, чтобы canvas можно было корректно перенести в снимок.
+    preserveDrawingBuffer: true,
   });
   if (!gl) {
     console.warn('[video-shader] WebGL недоступен, видео будет без шейдера');

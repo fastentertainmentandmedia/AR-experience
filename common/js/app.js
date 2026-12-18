@@ -344,6 +344,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     scene: scene.scene,
     camera: scene.camera,
     container,
+    overlay,
     button: shutterBtn,
     switchButton: cameraSwitchBtn,
     snapshotCanvas,

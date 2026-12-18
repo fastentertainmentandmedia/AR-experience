@@ -5,12 +5,89 @@
 // не заменяется — меняется только его srcObject.
 // ============================================================
 
+function drawRoundedRectPath(ctx, x, y, width, height, radius) {
+  const r = Math.max(0, Math.min(radius, width / 2, height / 2));
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + width - r, y);
+  ctx.quadraticCurveTo(x + width, y, x + width, y + r);
+  ctx.lineTo(x + width, y + height - r);
+  ctx.quadraticCurveTo(x + width, y + height, x + width - r, y + height);
+  ctx.lineTo(x + r, y + height);
+  ctx.quadraticCurveTo(x, y + height, x, y + height - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+/**
+ * Перенести видимые видео-элементы из HTML-оверлея в снимок.
+ * В обычном режиме это <video>, с шейдером — <canvas> с обработанными кадрами.
+ */
+function drawOverlayVideos(ctx, overlay, container, snapshotCanvas) {
+  if (!overlay || overlay.hidden) return;
+
+  const containerRect = container.getBoundingClientRect();
+  if (!containerRect.width || !containerRect.height) return;
+
+  const scaleX = snapshotCanvas.width / containerRect.width;
+  const scaleY = snapshotCanvas.height / containerRect.height;
+
+  for (const wrapper of overlay.querySelectorAll('.ar-video-item')) {
+    if (wrapper.hidden) continue;
+    const wrapperStyle = getComputedStyle(wrapper);
+    if (wrapperStyle.display === 'none' || wrapperStyle.visibility === 'hidden') {
+      continue;
+    }
+
+    const media = Array.from(wrapper.querySelectorAll('video, canvas')).find((el) => {
+      const style = getComputedStyle(el);
+      if (style.display === 'none' || style.visibility === 'hidden') return false;
+      if (Number(style.opacity) === 0) return false;
+      if (el.tagName === 'VIDEO') return el.readyState >= 2 && el.videoWidth > 0;
+      return el.width > 0 && el.height > 0;
+    });
+    if (!media) continue;
+
+    const rect = media.getBoundingClientRect();
+    if (!rect.width || !rect.height) continue;
+
+    const x = (rect.left - containerRect.left) * scaleX;
+    const y = (rect.top - containerRect.top) * scaleY;
+    const width = rect.width * scaleX;
+    const height = rect.height * scaleY;
+
+    const mediaStyle = getComputedStyle(media);
+    const radius = parseFloat(mediaStyle.borderTopLeftRadius) || 0;
+
+    ctx.save();
+    if (radius > 0) {
+      drawRoundedRectPath(
+        ctx,
+        x,
+        y,
+        width,
+        height,
+        radius * Math.min(scaleX, scaleY)
+      );
+      ctx.clip();
+    }
+    try {
+      ctx.drawImage(media, x, y, width, height);
+    } catch (err) {
+      console.warn('[snapshot] не удалось перенести видео в снимок:', err);
+    }
+    ctx.restore();
+  }
+}
+
 export function initCameraControls({
   cameraManager,
   renderer,
   scene,
   camera,
   container,
+  overlay,
   button,
   switchButton,
   snapshotCanvas,
@@ -102,6 +179,10 @@ export function initCameraControls({
           snapshotCanvas.width,
           snapshotCanvas.height
         );
+
+        // Видео из content живёт в DOM-оверлее поверх WebGL-сцены,
+        // поэтому переносим его в снимок отдельно.
+        drawOverlayVideos(ctx, overlay, container, snapshotCanvas);
 
         const blob = await new Promise(resolve => {
           snapshotCanvas.toBlob(resolve, 'image/png');

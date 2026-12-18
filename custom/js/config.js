@@ -32,12 +32,12 @@ export const APP_CONFIG = {
   },
 
   content: {
-    money: {
+    rocket: {
       type: 'video',
-      src: './custom/assets/video/money.mp4',
+      src: './custom/assets/video/rocket.mp4',
       attach: 'anchor',
       shader: 'chromaKeyAR',
-      keyMode: 1,
+      keyMode: 2,
       loop: true,
       width: 900,
       height: 750,
@@ -47,7 +47,7 @@ export const APP_CONFIG = {
   flow: {
     placed: [
       {
-        show: ['money']
+        show: ['rocket']
       },
     ]
   },
