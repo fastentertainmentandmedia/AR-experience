@@ -1,0 +1,89 @@
+/* ============================================================
+   [FILE: custom/assets/html/carousel/style.css]
+   Нейтральный стиль карусели. Цвета можно переопределить
+   CSS-переменными из custom/css/theme.css.
+   ============================================================ */
+
+.ar-carousel {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--ar-carousel-width, 220px);
+  transform: translate(-50%, -100%);
+  pointer-events: auto;
+  overflow: hidden;
+  border-radius: var(--ar-carousel-radius, 16px);
+  background: var(--ar-carousel-bg, #ffffff);
+  box-shadow:
+    0 4px 20px rgba(0, 0, 0, 0.15),
+    0 1px 3px rgba(0, 0, 0, 0.08);
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: pan-y;
+  box-sizing: border-box;
+}
+
+.ar-carousel-track {
+  display: flex;
+  transition: transform 0.25s ease;
+  will-change: transform;
+}
+
+.ar-slide {
+  width: var(--ar-carousel-width, 220px);
+  flex: 0 0 var(--ar-carousel-width, 220px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  margin: 0;
+}
+
+.ar-slide-img {
+  width: 100%;
+  height: var(--ar-carousel-image-height, 180px);
+  flex-shrink: 0;
+}
+
+.ar-slide-body {
+  padding: 14px 16px 18px;
+  background: var(--ar-carousel-bg, #ffffff);
+  border-top: 1px solid var(--ar-carousel-border, #eeeeee);
+}
+
+.ar-slide-body h3 {
+  font-size: 17px;
+  font-weight: 600;
+  margin: 0 0 6px;
+  color: var(--ar-carousel-title, #222222);
+  letter-spacing: 0.01em;
+}
+
+.ar-slide-body p {
+  font-size: 13px;
+  margin: 0;
+  color: var(--ar-carousel-text, #666666);
+  line-height: 1.45;
+}
+
+.ar-dots {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 0 12px;
+  background: var(--ar-carousel-dots-bg, #fafafa);
+  border-top: 1px solid var(--ar-carousel-border, #eeeeee);
+}
+
+.ar-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ar-carousel-dot, #d0d0d0);
+  transition: background 0.2s ease, transform 0.2s ease;
+  cursor: pointer;
+}
+
+.ar-dot.active {
+  background: var(--ar-carousel-dot-active, #333333);
+  transform: scale(1.2);
+}

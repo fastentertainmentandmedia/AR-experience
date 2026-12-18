@@ -20,7 +20,7 @@ export const APP_CONFIG = {
   placement: {
     mode: 'marker',
     allowTap: false,
-    autoPoint: { x: 0.5, y: 0.62 },
+    autoPoint: { x: 0, y: 0 },
     retryMs: 500,
     marker: {
       dictionary: 'DICT_4X4_50',
@@ -32,25 +32,23 @@ export const APP_CONFIG = {
   },
 
   content: {
-    rocket: {
-      type: 'video',
-      src: './custom/assets/video/rocket.mp4',
-      attach: 'anchor',
-      shader: 'chromaKeyAR',
-      scale: 2,
-      animation: 'giftBox',
-      loop: true,
-    }
+    gift: {
+      type: 'model',
+      path: './custom/assets/models/gift.glb',
+      scale: 0.3,
+      animation: 'giftBox'
+    },
+    glow: { type: 'effect', effect: 'glow', }
   },
   flow: {
     placed: [
       {
-        show: ['rocket']
+        show: ['gift', 'glow']
       }
     ],
-    'tap:rocket': [
+    'tap:gift': [
       {
-        animate: ['rocket', 'jump-spin']
+        animate: ['gift', 'jump-spin']
       }
     ]
   },

@@ -240,7 +240,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
-  // HTML-контент (карусель, шаблоны, инлайн-разметка)
+  // HTML-контент (пакеты custom/assets/html/<name>/, старые модули, inline-разметка)
   for (const item of scenario.items.filter((it) => it.type === 'html')) {
     try {
       const adapter = await createHtmlAdapter({

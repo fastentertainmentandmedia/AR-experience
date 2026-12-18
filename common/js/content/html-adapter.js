@@ -1,174 +1,44 @@
 // ============================================================
 // [FILE: common/js/content/html-adapter.js]
-// Адаптер HTML-контента.
+// Адаптер HTML-контента (type: 'html').
 //
-// Варианты:
-//   1. template: 'carousel' — встроенная HTML-карусель
-//      (custom/js/content-carousel.js).
-//   2. template: '<name>' — модуль custom/js/content/<name>.js,
-//      экспортирующий createContent(ctx) (или default).
-//   3. html: '<разметка>' — простая HTML-строка из конфига.
+// Источники:
+//   1. template: 'name' — пакет custom/assets/html/<name>/
+//      (template.html + style.css + content.js) или старый
+//      модуль custom/js/content/<name>.js;
+//   2. template: './custom/assets/html/<name>' / '.../x.html' / '.../x.js' —
+//      явный путь;
+//   3. html: '<разметка>' — простая строка из конфига.
 //
-// Интерактивные элементы внутри разметки используют data-ar-event:
+// Пакеты по умолчанию рендерятся в Shadow DOM (isolate: true):
+// стили пакета не конфликтуют с другими пакетами и темой, а CSS-переменные
+// из :root (custom/css/theme.css) продолжают наследоваться внутрь.
+// isolate: false — рендер в общий DOM (стили пакета подключаются в <head>).
+//
+// Контракт content.js:
+//   export function createContent(ctx) { ...; return { show, hide, update, command, dispose }; }
+// ctx: container, root, data, item, config, overlay, emit, trackGoal, services, asset, shadow
+//
+// Интерактив внутри разметки:
 //   <button data-ar-event="select" data-ar-target="menu" data-ar-value="a">
-// и автоматически превращаются в события select:menu с payload { value: 'a' }.
+//   <select data-ar-event="select">...</select>
+// FlowRuntime превращает это в события flow (select:menu и т.д.).
 // ============================================================
 
 import { createDomPositioner } from './positioner.js';
+import { acquireDocumentStyles, loadHtmlTemplate } from './html-loader.js';
+import { emitDomTrigger, findDomTrigger } from '../flow/dom-events.js';
 
-async function loadTemplateModule(template) {
-  const name = String(template);
-  let url;
-  if (name.includes('/') || name.endsWith('.js')) {
-    url = new URL(name, document.baseURI).href;
-  } else {
-    url = new URL(`../../../custom/js/content/${name}.js`, import.meta.url).href;
-  }
-  return import(url);
-}
-
-async function createCarouselAdapter({
-  item,
-  overlay,
-  container,
-  scene,
-  services,
-  cfg,
-  emitFromItem,
-  trackGoal,
-}) {
-  const appConfig = services.appConfig || {};
-
-  let api = null;
-  let element = null;
-
-  try {
-    const { initContent } = await import('../../../custom/js/content-carousel.js');
-    api = initContent({
-      overlay,
-      config: {
-        ...appConfig,
-        slides: cfg.slides ?? appConfig.slides ?? [],
-        carouselFollow: cfg.follow !== false,
-      },
-      trackGoal,
-      onEvent: (type, payload) => emitFromItem(type, payload),
-    });
-    element = api?.element || null;
-  } catch (err) {
-    console.error(`[content] HTML-карусель "${item.id}" не подключена:`, err);
-  }
-
-  if (!api || !element) {
-    return {
-      id: item.id,
-      type: 'html',
-      config: cfg,
-      inOverlay: true,
-      api: null,
-      show() { return false; },
-      hide() { return true; },
-      update() {},
-      dispose() {},
-    };
-  }
-
-  element.hidden = true;
-  element.dataset.itemId = item.id;
-
-  const follow = cfg.follow !== false;
-  const offset = cfg.offset || appConfig.contentOffset || { x: 0, y: 0 };
-  const anchorHeight = cfg.anchorHeight ?? appConfig.contentAnchorHeight ?? 0.8;
-  const fixedPoint = cfg.fixedPoint || { x: 0.5, y: 0.5 };
-  const smoothFactor = 0.18;
-
-  let smoothX = null;
-  let smoothY = null;
-
-  function resetSmoothing() {
-    smoothX = null;
-    smoothY = null;
-  }
-
-  function setFixed() {
-    const w = container.clientWidth || window.innerWidth || 1;
-    const h = container.clientHeight || window.innerHeight || 1;
-    api.setFixedPosition(
-      (Number(fixedPoint.x) || 0.5) * w,
-      (Number(fixedPoint.y) || 0.5) * h
-    );
-  }
-
-  function updatePosition() {
-    if (!follow) {
-      api.reposition?.();
-      return;
-    }
-
-    const pos = scene.getAnchorScreenPosition(anchorHeight);
-    if (!pos) return;
-
-    const targetX = pos.x + (offset.x ?? 0);
-    const targetY = pos.y + (offset.y ?? 0);
-    if (smoothX === null || smoothY === null) {
-      smoothX = targetX;
-      smoothY = targetY;
-    } else {
-      smoothX += (targetX - smoothX) * smoothFactor;
-      smoothY += (targetY - smoothY) * smoothFactor;
-    }
-    api.setScreenPosition(smoothX, smoothY);
-  }
-
-  return {
-    id: item.id,
-    type: 'html',
-    config: cfg,
-    inOverlay: true,
-    api,
-    element,
-
-    show() {
-      element.hidden = false;
-      resetSmoothing();
-      if (!follow) setFixed();
-      api.refresh?.();
-      updatePosition();
-      return true;
-    },
-
-    hide() {
-      element.hidden = true;
-      resetSmoothing();
-      return true;
-    },
-
-    update() {
-      if (element.hidden) return;
-      updatePosition();
-    },
-
-    command(name, payload) {
-      switch (name) {
-        case 'next':
-          api.next?.();
-          return true;
-        case 'prev':
-          api.prev?.();
-          return true;
-        case 'goTo':
-          api.goTo?.(Number(payload) || 0);
-          return true;
-        default:
-          console.warn(`[flow] карусель "${item.id}" не поддерживает команду "${name}"`);
-          return false;
-      }
-    },
-
-    dispose() {
-      element.remove();
-    },
-  };
+function waitForStyleLink(parent, url) {
+  return new Promise((resolve) => {
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = url;
+    link.dataset.arHtmlStyle = url;
+    link.addEventListener('load', resolve, { once: true });
+    link.addEventListener('error', resolve, { once: true });
+    parent.appendChild(link);
+  });
 }
 
 export async function createHtmlAdapter({
@@ -181,6 +51,7 @@ export async function createHtmlAdapter({
   trackGoal,
 }) {
   const cfg = item.config || {};
+  const appConfig = services?.appConfig || {};
 
   const emitFromItem = (type, payload = {}) => {
     const rawType = String(type);
@@ -188,18 +59,19 @@ export async function createHtmlAdapter({
     return emit(eventName, { itemId: item.id, target: item.id, ...payload });
   };
 
-  if (cfg.template === 'carousel') {
-    return createCarouselAdapter({
-      item,
-      overlay,
-      container,
-      scene,
-      services,
-      cfg,
-      emitFromItem,
-      trackGoal,
-    });
+  let loaded = null;
+  if (cfg.template) {
+    try {
+      loaded = await loadHtmlTemplate(cfg.template);
+    } catch (err) {
+      console.error(`[content] шаблон "${cfg.template}" для "${item.id}" не загружен:`, err);
+    }
+  } else if (typeof cfg.html !== 'string') {
+    console.warn(`[content] HTML-элемент "${item.id}": не задан template или html`);
   }
+
+  const wantsShadow = cfg.isolate === true
+    || (loaded?.kind === 'package' && cfg.isolate !== false);
 
   const wrapper = document.createElement('div');
   wrapper.className = ['ar-content-item', cfg.className || ''].filter(Boolean).join(' ');
@@ -207,47 +79,109 @@ export async function createHtmlAdapter({
   wrapper.hidden = true;
   overlay.appendChild(wrapper);
 
-  let hooks = {};
+  let shadowRoot = null;
+  let mount = wrapper;
+  let releaseDocumentStyles = null;
 
-  if (cfg.template) {
-    try {
-      const module = await loadTemplateModule(cfg.template);
-      const factory = module.createContent || module.default;
-      if (typeof factory === 'function') {
+  if (wantsShadow) {
+    shadowRoot = wrapper.attachShadow({ mode: 'open' });
+    // .ar-content-item > * { pointer-events:auto } не видит элементы внутри
+    // Shadow DOM, поэтому включаем pointer-events на хосте (он нулевого размера).
+    wrapper.style.pointerEvents = 'auto';
+
+    const styleTasks = (loaded?.styles || []).map((url) =>
+      waitForStyleLink(shadowRoot, url)
+    );
+
+    mount = document.createElement('div');
+    mount.className = 'ar-html-root';
+    mount.dataset.itemId = item.id;
+    shadowRoot.appendChild(mount);
+
+    if (styleTasks.length > 0) await Promise.all(styleTasks);
+  } else if (loaded?.styles?.length) {
+    releaseDocumentStyles = acquireDocumentStyles(loaded.styles);
+  }
+
+  if (loaded?.html) {
+    mount.innerHTML = loaded.html;
+  } else if (typeof cfg.html === 'string') {
+    mount.innerHTML = cfg.html;
+  }
+
+  const data = (cfg.data && typeof cfg.data === 'object') ? cfg.data : {};
+  const baseUrl = loaded?.baseUrl || document.baseURI;
+  const asset = (path) => new URL(String(path), baseUrl).href;
+
+  let hooks = {};
+  if (loaded?.module) {
+    const factory = loaded.module.createContent || loaded.module.default;
+    if (typeof factory === 'function') {
+      try {
         hooks = (await factory({
-          container: wrapper,
+          container: mount,
+          root: shadowRoot || wrapper,
+          shadow: shadowRoot,
           item: cfg,
-          config: services.appConfig,
+          config: appConfig,
+          data,
           overlay,
           emit: emitFromItem,
           trackGoal,
           services,
+          asset,
         })) || {};
-      } else {
-        console.warn(
-          `[content] шаблон "${cfg.template}" не экспортирует createContent()`
-        );
+      } catch (err) {
+        console.error(`[content] ошибка инициализации шаблона "${cfg.template}" для "${item.id}":`, err);
       }
-    } catch (err) {
-      console.error(`[content] шаблон "${cfg.template}" для "${item.id}" не загружен:`, err);
+    } else {
+      console.warn(
+        `[content] шаблон "${cfg.template}" не экспортирует createContent()`
+      );
     }
-  } else if (typeof cfg.html === 'string') {
-    wrapper.innerHTML = cfg.html;
-  } else {
-    console.warn(`[content] HTML-элемент "${item.id}": не задан template или html`);
   }
 
-  if (hooks.element && wrapper.childElementCount === 0) {
-    wrapper.appendChild(hooks.element);
+  if (hooks.element && !mount.contains(hooks.element)) {
+    mount.appendChild(hooks.element);
+  }
+
+  // change/input не всегда всплывают через границу Shadow DOM, поэтому
+  // ловим их внутри shadow root. stopPropagation не даёт FlowRuntime
+  // отправить то же событие второй раз через overlay.
+  if (shadowRoot) {
+    const handleShadowFormEvent = (event) => {
+      const found = findDomTrigger(event, shadowRoot, event.type);
+      if (!found) return;
+      event.stopPropagation();
+      emitDomTrigger(found.trigger, found.ownerId || item.id, event, emitFromItem);
+    };
+    shadowRoot.addEventListener('change', handleShadowFormEvent);
+    shadowRoot.addEventListener('input', handleShadowFormEvent);
+  }
+
+  const positionCfg = { ...cfg };
+  if (cfg.follow === false) {
+    positionCfg.attach = 'screen';
+    positionCfg.at = cfg.fixedPoint || cfg.at || { x: 0.5, y: 0.5 };
   }
 
   const positioner = createDomPositioner({
     element: wrapper,
-    config: cfg,
+    config: positionCfg,
     container,
     scene,
     defaultAttach: 'anchor',
     defaultAnchorHeight: 0.45,
+  });
+
+  const withHookContext = (ctx = {}) => ({
+    ...ctx,
+    item: cfg,
+    config: appConfig,
+    data,
+    emit: emitFromItem,
+    asset,
+    services,
   });
 
   return {
@@ -256,40 +190,46 @@ export async function createHtmlAdapter({
     config: cfg,
     inOverlay: true,
     element: wrapper,
+    container: mount,
+    shadowRoot,
     hooks,
 
     show(ctx) {
       wrapper.hidden = false;
       positioner.reset();
       positioner.update();
-      hooks.show?.(ctx);
+      hooks.show?.(withHookContext(ctx));
       return true;
     },
 
     hide(ctx) {
       wrapper.hidden = true;
       positioner.reset();
-      hooks.hide?.(ctx);
+      hooks.hide?.(withHookContext(ctx));
       return true;
     },
 
     update(delta, ctx) {
       if (wrapper.hidden) return;
       positioner.update();
-      hooks.update?.(delta, ctx);
+      hooks.update?.(delta, withHookContext(ctx));
     },
 
     command(name, payload, ctx) {
       if (typeof hooks.command === 'function') {
-        return hooks.command(name, payload, ctx);
+        return hooks.command(name, payload, withHookContext(ctx));
       }
       console.warn(`[flow] HTML-элемент "${item.id}" не поддерживает команду "${name}"`);
       return false;
     },
 
     dispose() {
-      hooks.dispose?.();
-      wrapper.remove();
+      try {
+        hooks.dispose?.();
+      } finally {
+        releaseDocumentStyles?.();
+        wrapper.remove();
+      }
     },
   };
 }

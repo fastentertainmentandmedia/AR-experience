@@ -9,6 +9,24 @@
   --ink: #2b2320;
   --accent: #b4653a;
   --card: #ffffff;
+
+  /* ===== HTML-пакеты (custom/assets/html/<name>) =====
+     Эти переменные наследуются в Shadow DOM, поэтому пакеты
+     можно перекрашивать под клиента без правки их CSS. */
+  --ar-font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  --ar-card-bg: rgba(18, 17, 36, 0.94);
+  --ar-card-color: #ffffff;
+  --ar-card-muted: rgba(255, 255, 255, 0.78);
+
+  --ar-gift-info-bg: rgba(18, 17, 36, 0.94);
+  --ar-gift-info-color: #ffffff;
+
+  --ar-carousel-bg: #ffffff;
+  --ar-carousel-title: #222222;
+  --ar-carousel-text: #666666;
+  --ar-carousel-dot: #d0d0d0;
+  --ar-carousel-dot-active: #333333;
 }
 
 body {

@@ -7,6 +7,8 @@
 // в ответ на события (placed, tap:<id>, select:<id>, finish:<id> и т.д.).
 // ============================================================
 
+import { emitDomTrigger, findDomTrigger } from './dom-events.js';
+
 const RULE_KEYS = new Set(['when', 'do']);
 
 function isRule(step) {
@@ -121,8 +123,12 @@ export class FlowRuntime {
       if (typeof handler === 'function') this.registerAction(name, handler);
     }
 
-    this._onOverlayClick = (event) => this._handleOverlayClick(event);
+    this._onOverlayClick = (event) => this._handleOverlayEvent(event, 'click');
+    this._onOverlayChange = (event) => this._handleOverlayEvent(event, 'change');
+    this._onOverlayInput = (event) => this._handleOverlayEvent(event, 'input');
     overlay?.addEventListener('click', this._onOverlayClick);
+    overlay?.addEventListener('change', this._onOverlayChange);
+    overlay?.addEventListener('input', this._onOverlayInput);
   }
 
   // === Регистрация элементов и расширений ===
@@ -633,32 +639,12 @@ export class FlowRuntime {
 
   // === DOM-события элементов (data-ar-event) ===
 
-  _handleOverlayClick(event) {
-    const targetEl = event.target;
-    if (!targetEl || typeof targetEl.closest !== 'function') return;
-    const trigger = targetEl.closest('[data-ar-event]');
-    if (!trigger) return;
-    if (this.overlay && !this.overlay.contains(trigger)) return;
-
-    const rawType = trigger.dataset.arEvent;
-    if (!rawType) return;
-
-    const owner = trigger.closest('[data-item-id]');
-    const ownerId = owner?.dataset?.itemId || null;
-    const target = trigger.dataset.arTarget || ownerId || null;
-
-    const payload = { itemId: ownerId, target };
-    for (const [dataKey, dataValue] of Object.entries(trigger.dataset)) {
-      if (!dataKey.startsWith('ar')) continue;
-      if (dataKey === 'arEvent' || dataKey === 'arTarget') continue;
-      const key = dataKey.slice(2);
-      payload[key.charAt(0).toLowerCase() + key.slice(1)] = dataValue;
-    }
-
-    const eventName = rawType.includes(':')
-      ? rawType
-      : (target ? `${rawType}:${target}` : rawType);
-    this.emit(eventName, payload);
+  _handleOverlayEvent(event, type = 'click') {
+    const found = findDomTrigger(event, this.overlay, type);
+    if (!found) return;
+    emitDomTrigger(found.trigger, found.ownerId, event, (name, payload) => {
+      this.emit(name, payload);
+    });
   }
 
   // === Покадровое обновление ===
@@ -677,6 +663,8 @@ export class FlowRuntime {
 
   dispose() {
     this.overlay?.removeEventListener('click', this._onOverlayClick);
+    this.overlay?.removeEventListener('change', this._onOverlayChange);
+    this.overlay?.removeEventListener('input', this._onOverlayInput);
     for (const record of this.items.values()) {
       try {
         record.adapter.dispose?.();
