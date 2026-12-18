@@ -198,6 +198,19 @@ function buildDomFolder(folder, record, { onCopy, runtime }) {
     folder.add(size, 'width', 40, 1200, 1).name('width');
     folder.add(size, 'height', 40, 1200, 1).name('height');
     folder.add(size, 'scale', 0.1, 4, 0.01).name('scale');
+
+    // CSS-поворот видео вокруг осей (радианы), как у image.
+    const rotation = {
+      get x() { return num(cfg.rotation?.x); },
+      set x(v) { cfg.rotation = { ...(cfg.rotation || {}), x: v }; adapter.applyBox?.(); },
+      get y() { return num(cfg.rotation?.y); },
+      set y(v) { cfg.rotation = { ...(cfg.rotation || {}), y: v }; adapter.applyBox?.(); },
+      get z() { return num(cfg.rotation?.z); },
+      set z(v) { cfg.rotation = { ...(cfg.rotation || {}), z: v }; adapter.applyBox?.(); },
+    };
+    folder.add(rotation, 'x', -Math.PI, Math.PI, 0.01).name('rotation x');
+    folder.add(rotation, 'y', -Math.PI, Math.PI, 0.01).name('rotation y');
+    folder.add(rotation, 'z', -Math.PI, Math.PI, 0.01).name('rotation z');
   }
 
   const visible = {
@@ -288,6 +301,8 @@ function collectSnippet(record) {
     if (cfg.width !== undefined) base.width = cfg.width;
     if (cfg.height !== undefined) base.height = cfg.height;
     if (cfg.scale !== undefined) base.scale = round(cfg.scale);
+    const rot = { x: round(num(cfg.rotation?.x)), y: round(num(cfg.rotation?.y)), z: round(num(cfg.rotation?.z)) };
+    if (rot.x || rot.y || rot.z) base.rotation = rot;
   } else if (record.type === 'html') {
     if (cfg.attach) base.attach = cfg.attach;
     if (cfg.at) base.at = { x: round(cfg.at.x, 3), y: round(cfg.at.y, 3) };

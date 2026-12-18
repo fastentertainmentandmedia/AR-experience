@@ -107,20 +107,33 @@ export async function createVideoAnimation({
   const targets = elements.filter(Boolean);
   if (targets.length === 0) return null;
 
-  const baseScaleValue = Number(cfg.scale);
-  const baseScale = Number.isFinite(baseScaleValue) ? baseScaleValue : 1;
+  function readNumber(value, fallback = 1) {
+    const num = Number(value);
+    return Number.isFinite(num) ? num : fallback;
+  }
+
+  // Базовый поворот элемента (радианы), как у image: { x, y, z }.
+  function readRotation() {
+    const rot = cfg.rotation && typeof cfg.rotation === 'object' ? cfg.rotation : {};
+    return { x: readNumber(rot.x, 0), y: readNumber(rot.y, 0), z: readNumber(rot.z, 0) };
+  }
+
+  const baseScale = readNumber(cfg.scale, 1);
+  const baseRotation = readRotation();
 
   const model = {
     position: createVector(0, 0, 0),
-    rotation: createVector(0, 0, 0),
+    rotation: createVector(baseRotation.x, baseRotation.y, baseRotation.z),
     scale: createVector(baseScale, baseScale, baseScale),
   };
 
   let disposed = false;
 
-  // Если анимаций нет и scale === 1, не трогаем inline-transform:
+  const hasRotation = (rot) => rot.x !== 0 || rot.y !== 0 || rot.z !== 0;
+
+  // Если анимаций нет, scale === 1 и поворота нет — не трогаем inline-transform:
   // обычное видео сохраняет CSS-стили и не создаёт лишний слой.
-  let managesTransform = baseScale !== 1;
+  let managesTransform = baseScale !== 1 || hasRotation(baseRotation);
 
   function applyTransform() {
     if (disposed || !managesTransform) return;
@@ -218,6 +231,23 @@ export async function createVideoAnimation({
     },
 
     update,
+
+    /**
+     * Пересобрать базовый transform из cfg (панель position-debug меняет
+     * cfg.scale/cfg.rotation вживую). Возвращает модель в базовую позу.
+     */
+    refreshBase() {
+      const scale = readNumber(cfg.scale, 1);
+      const rot = readRotation();
+      model.scale.set(scale, scale, scale);
+      model.rotation.set(rot.x, rot.y, rot.z);
+      if (hasRotation(rot) || scale !== 1) managesTransform = true;
+      // Новая база должна учитываться анимациями (иначе ближайший update
+      // вернёт старую позу через applyBasePose).
+      controller.captureBase?.();
+      applyAndSyncMode();
+      return true;
+    },
 
     restartDefault() {
       const result = controller.restartDefault();

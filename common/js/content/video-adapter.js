@@ -12,11 +12,6 @@ import { createDomPositioner } from './positioner.js';
 import { createVideoShaderCanvas } from './video-shader.js';
 import { createVideoAnimation } from './video-animation.js';
 
-function normalizeScale(value) {
-  const num = Number(value);
-  return Number.isFinite(num) ? num : 1;
-}
-
 function applyBoxStyles(element, cfg) {
   if (cfg.width !== undefined) {
     element.style.width = typeof cfg.width === 'number' ? `${cfg.width}px` : String(cfg.width);
@@ -31,15 +26,8 @@ function applyBoxStyles(element, cfg) {
   if (cfg.radius !== undefined) {
     element.style.borderRadius = typeof cfg.radius === 'number' ? `${cfg.radius}px` : String(cfg.radius);
   }
-  const scale = normalizeScale(cfg.scale);
-  if (scale !== 1) {
-    // Масштабируем от верхнего левого угла — как width/height,
-    // чтобы позиция, заданная offset/at/anchor, оставалась на месте.
-    element.style.transformOrigin = '0 0';
-    element.style.transform = `scale(${scale})`;
-  } else {
-    element.style.transform = '';
-  }
+  // scale и rotation задаёт video-animation (единый владелец transform),
+  // чтобы поворот и масштаб применялись согласованно, от верхнего левого угла.
 }
 
 function normalizeKeyMode(value, fallback = null) {
@@ -205,10 +193,11 @@ export async function createVideoAdapter({
     defaultAnchorHeight: 0.45,
   });
 
-  // Переприменить размеры/масштаб из cfg (вызывает панель position-debug).
+  // Переприменить размеры/масштаб/поворот из cfg (вызывает панель position-debug).
   function applyBox() {
     applyBoxStyles(video, cfg);
     if (shaderCanvas) applyBoxStyles(shaderCanvas.canvas, cfg);
+    videoAnimation?.refreshBase?.();
   }
 
   function playFromStart() {

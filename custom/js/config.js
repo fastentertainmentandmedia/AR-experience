@@ -31,23 +31,28 @@ export const APP_CONFIG = {
     },
   },
 
+
+
   content: {
-    cat: { type: 'image', path: './custom/assets/images/cat.jpg', size: 3 , animation: 'giftBox'}
+    money: {
+      type: 'video',
+      src: './custom/assets/video/money.mp4',
+      attach: 'anchor',
+      loop: true,
+      shader: 'chromaKeyAR',
+      keyMode: 1
+    }
   },
   flow: {
     placed: [
       {
-        show: ['cat']
-      }
-    ],
-    'tap:cat': [
-      {
-        animate: ['cat', 'jump-spin']
+        show: ['money']
       }
     ]
   },
   actions: {},
   shadow: { enabled: false, size: 0.8 },
-  debugTools: true,
+  debugTools: false,
   positionDebug: true
 };
+
