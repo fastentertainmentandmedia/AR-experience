@@ -8,8 +8,23 @@
 // ============================================================
 
 import { createDomPositioner } from './positioner.js';
+import { createVideoShaderCanvas } from './video-shader.js';
 
-export function createVideoAdapter({ item, overlay, container, scene, emit }) {
+function applyBoxStyles(element, cfg) {
+  if (cfg.width !== undefined) {
+    element.style.width = typeof cfg.width === 'number' ? `${cfg.width}px` : String(cfg.width);
+  } else {
+    element.style.width = 'min(80vw, 420px)';
+  }
+  if (cfg.height !== undefined) {
+    element.style.height = typeof cfg.height === 'number' ? `${cfg.height}px` : String(cfg.height);
+  }
+  if (cfg.radius !== undefined) {
+    element.style.borderRadius = typeof cfg.radius === 'number' ? `${cfg.radius}px` : String(cfg.radius);
+  }
+}
+
+export async function createVideoAdapter({ item, overlay, container, scene, emit }) {
   const cfg = item.config || {};
 
   const wrapper = document.createElement('div');
@@ -31,16 +46,55 @@ export function createVideoAdapter({ item, overlay, container, scene, emit }) {
   if (cfg.src) video.src = cfg.src;
 
   video.style.display = 'block';
-  if (cfg.width !== undefined) {
-    video.style.width = typeof cfg.width === 'number' ? `${cfg.width}px` : String(cfg.width);
-  } else {
-    video.style.width = 'min(80vw, 420px)';
+  applyBoxStyles(video, cfg);
+
+  video.addEventListener('error', () => {
+    const mediaError = video.error;
+    const detail = mediaError
+      ? `code=${mediaError.code}${mediaError.message ? `, ${mediaError.message}` : ''}`
+      : 'нет данных';
+    console.warn(
+      `[video] "${item.id}" не удалось загрузить источник ` +
+      `"${cfg.src || '(пусто)'}" (${detail})`
+    );
+  });
+
+  // Шейдер поверх самого видео (хромакей и т.п.).
+  // shader: 'chromaKeyAR' — имя файла custom/assets/filters/<name>.js.
+  let shaderCanvas = null;
+  const shaderName = cfg.shader ?? cfg.chromaKey ?? null;
+  if (shaderName && shaderName !== 'none') {
+    try {
+      const shaderModule = await import(
+        `../../../custom/assets/filters/${shaderName}.js`
+      );
+      shaderCanvas = createVideoShaderCanvas({
+        video,
+        fragmentShader: shaderModule.FRAGMENT_SHADER,
+        presetId: shaderModule.PRESET_ID ?? 1,
+      });
+    } catch (err) {
+      console.warn(
+        `[video] шейдер "${shaderName}" не найден в custom/assets/filters/, ` +
+        'видео будет без обработки',
+        err
+      );
+    }
   }
-  if (cfg.height !== undefined) {
-    video.style.height = typeof cfg.height === 'number' ? `${cfg.height}px` : String(cfg.height);
-  }
-  if (cfg.radius !== undefined) {
-    video.style.borderRadius = typeof cfg.radius === 'number' ? `${cfg.radius}px` : String(cfg.radius);
+
+  if (shaderCanvas) {
+    const canvas = shaderCanvas.canvas;
+    applyBoxStyles(canvas, cfg);
+    canvas.style.display = 'block';
+    canvas.style.pointerEvents = 'none';
+
+    // Видео остаётся в DOM и продолжает играть, но не показывается:
+    // на экран выводится canvas с обработанными кадрами.
+    video.style.position = 'absolute';
+    video.style.left = '0';
+    video.style.top = '0';
+    video.style.opacity = '0';
+    video.style.pointerEvents = 'none';
   }
 
   const emitEnded = () => {
@@ -50,6 +104,7 @@ export function createVideoAdapter({ item, overlay, container, scene, emit }) {
   video.addEventListener('ended', emitEnded);
 
   wrapper.appendChild(video);
+  if (shaderCanvas) wrapper.appendChild(shaderCanvas.canvas);
   overlay.appendChild(wrapper);
 
   const positioner = createDomPositioner({
@@ -72,6 +127,8 @@ export function createVideoAdapter({ item, overlay, container, scene, emit }) {
     const promise = video.play();
     if (promise?.catch) {
       promise.catch((err) => {
+        // AbortError — нормальный случай, если видео скрыли до старта.
+        if (err?.name === 'AbortError') return;
         console.warn(`[video] "${item.id}" не удалось запустить воспроизведение:`, err);
       });
     }
@@ -84,12 +141,14 @@ export function createVideoAdapter({ item, overlay, container, scene, emit }) {
     inOverlay: true,
     element: wrapper,
     video,
+    canvas: shaderCanvas?.canvas || null,
 
     show() {
       wrapper.hidden = false;
       positioner.reset();
       positioner.update();
       if (cfg.autoplay !== false) playFromStart();
+      shaderCanvas?.render(0);
       return true;
     },
 
@@ -107,9 +166,10 @@ export function createVideoAdapter({ item, overlay, container, scene, emit }) {
       return true;
     },
 
-    update() {
+    update(delta) {
       if (wrapper.hidden) return;
       positioner.update();
+      shaderCanvas?.render(delta);
     },
 
     command(name) {
@@ -136,6 +196,7 @@ export function createVideoAdapter({ item, overlay, container, scene, emit }) {
       video.pause();
       video.removeAttribute('src');
       video.load?.();
+      shaderCanvas?.dispose();
       wrapper.remove();
     },
   };

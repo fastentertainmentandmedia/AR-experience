@@ -261,7 +261,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Видео
   for (const item of scenario.items.filter((it) => it.type === 'video')) {
     try {
-      const adapter = createVideoAdapter({
+      const adapter = await createVideoAdapter({
         item,
         overlay,
         container,

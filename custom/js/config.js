@@ -36,19 +36,17 @@ export const APP_CONFIG = {
       type: 'video',
       src: './custom/assets/video/rocket.mp4',
       attach: 'anchor',
-    },
+      shader: 'chromaKeyAR',
+    }
   },
-
   flow: {
-    placed: [{ show: 'rocket' }],
+    placed: [
+      {
+        show: ['rocket']
+      },
+    ]
   },
-
   actions: {},
-
-  shadow: {
-    enabled: false,
-    size: 0.8,
-  },
-
-  debugTools: false,
+  shadow: { enabled: false, size: 0.8 },
+  debugTools: false
 };
