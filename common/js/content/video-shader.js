@@ -46,6 +46,7 @@ export function createVideoShaderCanvas({
   video,
   fragmentShader,
   presetId = 1,
+  uniforms: extraUniforms = {},
 }) {
   if (!video || !fragmentShader) return null;
 
@@ -136,6 +137,15 @@ export function createVideoShaderCanvas({
     uScreenAspect: gl.getUniformLocation(program, 'uScreenAspect'),
   };
 
+  // Дополнительные float-uniform-ы из конфига (например, uKeyMode).
+  const extraLocations = [];
+  for (const [name, value] of Object.entries(extraUniforms || {})) {
+    const num = Number(value);
+    if (!Number.isFinite(num)) continue;
+    const location = gl.getUniformLocation(program, name);
+    if (location) extraLocations.push({ location, value: num });
+  }
+
   let disposed = false;
   let time = 0;
 
@@ -173,6 +183,10 @@ export function createVideoShaderCanvas({
     if (uniforms.uPreset) gl.uniform1f(uniforms.uPreset, presetId);
     if (uniforms.uVideoAspect) gl.uniform2f(uniforms.uVideoAspect, vw, vh);
     if (uniforms.uScreenAspect) gl.uniform2f(uniforms.uScreenAspect, vw, vh);
+
+    for (const item of extraLocations) {
+      gl.uniform1f(item.location, item.value);
+    }
 
     gl.drawArrays(gl.TRIANGLES, 0, 6);
   }

@@ -24,6 +24,21 @@ function applyBoxStyles(element, cfg) {
   }
 }
 
+function normalizeKeyMode(value, fallback = null) {
+  if (value === undefined || value === null || value === '') return fallback;
+  if (typeof value === 'string') {
+    const key = value.trim().toLowerCase();
+    if (key === 'off' || key === 'none') return 0;
+    if (key === 'green') return 1;
+    if (key === 'black') return 2;
+    const num = Number(key);
+    if (Number.isFinite(num)) return num;
+    return fallback;
+  }
+  const num = Number(value);
+  return Number.isFinite(num) ? num : fallback;
+}
+
 export async function createVideoAdapter({ item, overlay, container, scene, emit }) {
   const cfg = item.config || {};
 
@@ -68,10 +83,19 @@ export async function createVideoAdapter({ item, overlay, container, scene, emit
       const shaderModule = await import(
         `../../../custom/assets/filters/${shaderName}.js`
       );
+      const shaderUniforms = {};
+      const defaultKeyMode = shaderModule.DEFAULT_KEY_MODE !== undefined
+        ? Number(shaderModule.DEFAULT_KEY_MODE)
+        : null;
+      const keyMode = normalizeKeyMode(cfg.keyMode, defaultKeyMode);
+      if (keyMode !== null && Number.isFinite(keyMode)) {
+        shaderUniforms.uKeyMode = keyMode;
+      }
       shaderCanvas = createVideoShaderCanvas({
         video,
         fragmentShader: shaderModule.FRAGMENT_SHADER,
         presetId: shaderModule.PRESET_ID ?? 1,
+        uniforms: shaderUniforms,
       });
     } catch (err) {
       console.warn(
