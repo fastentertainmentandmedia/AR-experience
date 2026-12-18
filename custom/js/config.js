@@ -32,23 +32,17 @@ export const APP_CONFIG = {
   },
 
   content: {
-    gift: {
-      type: 'model',
-      path: './custom/assets/models/gift.glb',
-      scale: 0.3,
-      animation: 'giftBox'
-    },
-    glow: { type: 'effect', effect: 'glow', }
+    cat: { type: 'image', path: './custom/assets/images/cat.jpg', size: 3 , animation: 'giftBox'}
   },
   flow: {
     placed: [
       {
-        show: ['gift', 'glow']
+        show: ['cat']
       }
     ],
-    'tap:gift': [
+    'tap:cat': [
       {
-        animate: ['gift', 'jump-spin']
+        animate: ['cat', 'jump-spin']
       }
     ]
   },

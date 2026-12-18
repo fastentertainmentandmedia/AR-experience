@@ -284,10 +284,10 @@ export function normalizeScenarioConfig(rawConfig = {}) {
     if (hasOwn(flow, eventName)) continue;
 
     if (tap === undefined || tap === null || tap === true) {
-      // Старое поведение: тап перезапускает дефолтную анимацию модели/видео.
-      if (item.type === 'model' || item.type === 'video') {
-        flow[eventName] = [{ animate: item.id }];
-      }
+      // Старое поведение: тап перезапускает дефолтную анимацию модели,
+      // изображения или видео. Так объект становится кликабельным и
+      // попадает под Raycaster/клик, даже если правил flow ещё нет.
+      flow[eventName] = [{ animate: item.id }];
       continue;
     }
 
@@ -359,11 +359,11 @@ export function normalizeScenarioConfig(rawConfig = {}) {
     if (actions.length > 0) flow[eventName] = actions;
   }
 
-  // === Какие процедурные анимации нужно предзагрузить моделям/видео ===
+  // === Какие процедурные анимации нужно предзагрузить моделям/изображениям/видео ===
   const animationNames = new Map();
   collectAnimations(flow, animationNames);
   for (const item of items) {
-    if (item.type !== 'model' && item.type !== 'video') continue;
+    if (item.type !== 'model' && item.type !== 'image' && item.type !== 'video') continue;
     const names = animationNames.get(item.id);
     if (names && names.size > 0) {
       item.config.flowAnimations = [...names];
