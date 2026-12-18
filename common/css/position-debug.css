@@ -1,0 +1,28 @@
+/* ============================================================
+   [FILE: common/css/position-debug.css]
+   Панель position-debug (lil-gui) для подбора позиционирования.
+   Подключается в index.html и активна только при
+   APP_CONFIG.positionDebug === true (панель создаёт app.js).
+   ============================================================ */
+
+.position-debug-panel.lil-gui {
+  --width: 320px;
+  z-index: 60;
+  /* Держим панель слева-снизу: HUD сверху, кнопки камеры снизу-справа. */
+  top: auto;
+  bottom: calc(96px + env(safe-area-inset-bottom));
+  right: auto;
+  left: 10px;
+  max-height: 70vh;
+  overflow-y: auto;
+  font-size: 12px;
+}
+
+.position-debug-panel .lil-gui {
+  --font-size: 12px;
+}
+
+.position-debug-panel .children .controller.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

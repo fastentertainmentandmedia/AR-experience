@@ -53,6 +53,7 @@ function createEmptyController() {
     restartDefault() { return false; },
     triggerTap() { return false; },
     triggerNamed() { return false; },
+    captureBase() {},
     pause() {},
     resume() {},
     getState() {
@@ -82,9 +83,11 @@ export function createModelAnimation({
 
   // Базовая поза объекта до любых анимаций. Восстанавливаем её перед
   // каждым кадром, чтобы анимации не накапливали смещения/повороты/масштаб.
-  const basePosition = model.position.clone();
-  const baseRotation = model.rotation.clone();
-  const baseScale = model.scale.clone();
+  // captureBase() переснимает базу — нужно панели position-debug, чтобы
+  // ручная правка scale/position/rotation не затиралась анимацией.
+  let basePosition = model.position.clone();
+  let baseRotation = model.rotation.clone();
+  let baseScale = model.scale.clone();
 
   const defaultSlot = createSlot({
     model,
@@ -273,6 +276,17 @@ export function createModelAnimation({
     pause() {
       active = false;
       applyBasePose();
+    },
+
+    /**
+     * Переснять базовую позу с текущего состояния объекта.
+     * Нужно после ручной правки position/rotation/scale из панели
+     * position-debug, чтобы анимация использовала новую позу как базу.
+     */
+    captureBase() {
+      basePosition.copy(model.position);
+      baseRotation.copy(model.rotation);
+      baseScale.copy(model.scale);
     },
 
     /** Продолжить после паузы. */

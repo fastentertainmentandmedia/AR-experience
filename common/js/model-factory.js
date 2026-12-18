@@ -90,6 +90,8 @@ export async function loadModels(config) {
     let mixer = null;
     let gltfAnimations = [];
     let defaultClip = null;
+    let imageMesh = null;
+    let imageAspect = 1;
 
     try {
       if (type === 'model') {
@@ -122,6 +124,7 @@ export async function loadModels(config) {
         }
         const img = texture.image;
         const aspect = (img?.width && img?.height) ? (img.width / img.height) : 1;
+        imageAspect = aspect;
         const baseSize = cfg.size ?? 0.5;
         const w = aspect >= 1 ? baseSize : baseSize * aspect;
         const h = aspect >= 1 ? baseSize / aspect : baseSize;
@@ -134,6 +137,7 @@ export async function loadModels(config) {
           depthWrite: false,
         });
         const mesh = new THREE.Mesh(geo, mat);
+        imageMesh = mesh;
         // Плоскость лежит на поверхности (XZ), как «наклейка» на столе
         mesh.rotation.x = -Math.PI / 2;
         root.add(mesh);
@@ -214,9 +218,23 @@ export async function loadModels(config) {
       animation: null,
       baseVisible,
       autoPlay,
+      imageMesh,
+      imageAspect,
 
       setVisible(visible) {
         root.visible = visible;
+      },
+
+      /** Пересобрать геометрию картинки под новый размер (панель position-debug). */
+      setSize(size) {
+        if (!imageMesh || !Number.isFinite(Number(size))) return false;
+        const baseSize = Number(size);
+        const aspect = imageAspect || 1;
+        const w = aspect >= 1 ? baseSize : baseSize * aspect;
+        const h = aspect >= 1 ? baseSize / aspect : baseSize;
+        imageMesh.geometry.dispose();
+        imageMesh.geometry = new THREE.PlaneGeometry(w, h);
+        return true;
       },
 
       /**

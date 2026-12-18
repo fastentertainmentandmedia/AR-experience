@@ -29,6 +29,7 @@ import { createHtmlAdapter } from './content/html-adapter.js';
 import { createVideoAdapter } from './content/video-adapter.js';
 import { createFilterManager, createFilterAdapter } from './content/filter-manager.js';
 import { DebugOverlay } from './debug-overlay.js';
+import { initPositionDebug } from './position-debug.js';
 import { cvToCss } from './screen-mapping.js';
 
 async function loadAppConfig() {
@@ -293,6 +294,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     console.error('[app] модели не загружены:', err);
   }
   window.__AR_MODELS__ = models;
+
+  // === Панель position-debug (APP_CONFIG.positionDebug) ===
+  if (APP_CONFIG.positionDebug === true) {
+    try {
+      window.__AR_POSITION_DEBUG__ = await initPositionDebug({ runtime });
+    } catch (err) {
+      console.error('[app] position-debug не запущен:', err);
+    }
+  }
 
   // Событие start: контент, который живёт вне размещения (например,
   // старый фильтр камеры), показывается сразу после регистрации адаптеров.

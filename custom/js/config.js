@@ -48,5 +48,6 @@ export const APP_CONFIG = {
   },
   actions: {},
   shadow: { enabled: false, size: 0.8 },
-  debugTools: false
+  debugTools: true,
+  positionDebug: true
 };

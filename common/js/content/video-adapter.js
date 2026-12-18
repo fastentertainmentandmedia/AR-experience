@@ -25,6 +25,8 @@ function applyBoxStyles(element, cfg) {
   }
   if (cfg.height !== undefined) {
     element.style.height = typeof cfg.height === 'number' ? `${cfg.height}px` : String(cfg.height);
+  } else {
+    element.style.height = '';
   }
   if (cfg.radius !== undefined) {
     element.style.borderRadius = typeof cfg.radius === 'number' ? `${cfg.radius}px` : String(cfg.radius);
@@ -35,6 +37,8 @@ function applyBoxStyles(element, cfg) {
     // чтобы позиция, заданная offset/at/anchor, оставалась на месте.
     element.style.transformOrigin = '0 0';
     element.style.transform = `scale(${scale})`;
+  } else {
+    element.style.transform = '';
   }
 }
 
@@ -201,6 +205,12 @@ export async function createVideoAdapter({
     defaultAnchorHeight: 0.45,
   });
 
+  // Переприменить размеры/масштаб из cfg (вызывает панель position-debug).
+  function applyBox() {
+    applyBoxStyles(video, cfg);
+    if (shaderCanvas) applyBoxStyles(shaderCanvas.canvas, cfg);
+  }
+
   function playFromStart() {
     if (cfg.restartOnShow !== false) {
       try {
@@ -227,6 +237,8 @@ export async function createVideoAdapter({
     element: wrapper,
     video,
     canvas: shaderCanvas?.canvas || null,
+    positioner,
+    applyBox,
 
     show() {
       wrapper.hidden = false;

@@ -3,6 +3,9 @@
 // Позиционирование DOM-элемента контента:
 //   attach: 'anchor' — следовать за спроецированным якорем;
 //   attach: 'screen' — фиксированная точка экрана (доли контейнера).
+//
+// Значения читаются из config на каждом кадре, поэтому панель
+// position-debug может менять offset/at/anchorHeight/smooth вживую.
 // ============================================================
 
 function clamp01(value) {
@@ -25,15 +28,6 @@ export function createDomPositioner({
   defaultAnchorHeight = 0.45,
   smoothFactor = 0.18,
 }) {
-  const rawAttach = config.attach ?? config.layer ?? config.mount ?? defaultAttach;
-  const attach = ['screen', 'hud', 'fixed'].includes(rawAttach) ? 'screen' : 'anchor';
-
-  const at = (config.at && typeof config.at === 'object') ? config.at : {};
-  const offset = (config.offset && typeof config.offset === 'object') ? config.offset : {};
-  const anchorHeight = toNumber(config.anchorHeight, defaultAnchorHeight);
-  const smoothCfg = Number(config.smooth);
-  const smooth = Number.isFinite(smoothCfg) ? Math.max(0, smoothCfg) : smoothFactor;
-
   let smoothX = null;
   let smoothY = null;
 
@@ -42,7 +36,19 @@ export function createDomPositioner({
     smoothY = null;
   }
 
+  function resolveAttach() {
+    const raw = config.attach ?? config.layer ?? config.mount ?? defaultAttach;
+    return ['screen', 'hud', 'fixed'].includes(raw) ? 'screen' : 'anchor';
+  }
+
   function update() {
+    const attach = resolveAttach();
+    const at = (config.at && typeof config.at === 'object') ? config.at : {};
+    const offset = (config.offset && typeof config.offset === 'object') ? config.offset : {};
+    const anchorHeight = toNumber(config.anchorHeight, defaultAnchorHeight);
+    const smoothCfg = Number(config.smooth);
+    const smooth = Number.isFinite(smoothCfg) ? Math.max(0, smoothCfg) : smoothFactor;
+
     let x;
     let y;
 
@@ -77,5 +83,11 @@ export function createDomPositioner({
     element.style.top = `${y.toFixed(2)}px`;
   }
 
-  return { update, reset, attach };
+  return {
+    update,
+    reset,
+    get attach() {
+      return resolveAttach();
+    },
+  };
 }

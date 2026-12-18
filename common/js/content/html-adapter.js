@@ -159,15 +159,16 @@ export async function createHtmlAdapter({
     shadowRoot.addEventListener('input', handleShadowFormEvent);
   }
 
-  const positionCfg = { ...cfg };
+  // follow: false — фиксированная точка экрана. Значения пишем прямо в cfg,
+  // чтобы панель position-debug могла менять их вживую (positioner читает cfg).
   if (cfg.follow === false) {
-    positionCfg.attach = 'screen';
-    positionCfg.at = cfg.fixedPoint || cfg.at || { x: 0.5, y: 0.5 };
+    cfg.attach = 'screen';
+    if (!cfg.at) cfg.at = cfg.fixedPoint || { x: 0.5, y: 0.5 };
   }
 
   const positioner = createDomPositioner({
     element: wrapper,
-    config: positionCfg,
+    config: cfg,
     container,
     scene,
     defaultAttach: 'anchor',
@@ -193,6 +194,7 @@ export async function createHtmlAdapter({
     container: mount,
     shadowRoot,
     hooks,
+    positioner,
 
     show(ctx) {
       wrapper.hidden = false;
