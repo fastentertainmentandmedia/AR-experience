@@ -147,7 +147,42 @@ Copy-Item $builtWasm (Join-Path $OutDir 'opencv_js.wasm') -Force
 
 $license = Join-Path $srcDir 'LICENSE'
 if (Test-Path $license) {
-  Copy-Item $license (Join-Path $OutDir 'LICENSE') -Force
+  $licenseOut = Join-Path $OutDir 'LICENSE'
+  Copy-Item $license $licenseOut -Force
+
+  # Пункт 4(b) Apache-2.0: помечаем изменённые файлы. Добавляем уведомление
+  # о модификации (slim-сборке) в начало скопированной лицензии.
+  $modNotice = @"
+================================================================================
+OpenCV.js — модифицированная (slim) сборка версии $OpenCvVersion
+================================================================================
+
+ВНИМАНИЕ: файлы ``opencv.js`` и ``opencv_js.wasm`` в этом каталоге НЕ являются
+официальной сборкой OpenCV.js. Это изменённая сборка, полученная из
+официального исходного кода OpenCV $OpenCvVersion.
+
+Изменения относительно оригинального дистрибутива:
+  - сборка выполнена только для WebAssembly (--build_wasm) с раздельными
+    файлами js/wasm (--disable_single_file);
+  - отключены неиспользуемые модули и примеры; включён ограниченный набор
+    модулей: core, imgproc, objdetect, video, calib3d, features2d, flann, js;
+  - сборка оптимизирована по размеру (-Os).
+
+Процедура воспроизводимой сборки: ``scripts/build-opencv-slim.ps1`` и
+``scripts/opencv-slim.config.py`` в корне проекта.
+
+Оригинальный код OpenCV распространяется под лицензией Apache License 2.0
+(текст ниже). Уведомление о модификации добавлено в соответствии с пунктом 4(b)
+лицензии, требующим помечать изменённые файлы.
+
+В сборку также входят компоненты под BSD-лицензией (например, ORB —
+Copyright (c) 2009, Willow Garage, Inc.), уведомления о которых сохраняются
+в составе исходного кода OpenCV.
+================================================================================
+
+"@
+  $original = Get-Content -Raw $licenseOut
+  Set-Content -Path $licenseOut -Value ($modNotice + $original) -Encoding UTF8
 }
 
 # --- 6. Brotli / gzip ------------------------------------------------------
