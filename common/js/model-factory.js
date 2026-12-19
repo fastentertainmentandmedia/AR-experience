@@ -19,6 +19,28 @@ function normalizeAnimationName(value) {
   return typeof value === 'string' && value && value !== 'none' ? value : null;
 }
 
+const DEG = Math.PI / 180;
+
+// Перспектива: дополнительный 3D-наклон в градусах (cfg.perspective:
+// число или { x, y }).
+function readPerspective(cfg) {
+  const raw = cfg.perspective;
+  if (raw === undefined || raw === null || raw === '') return { x: 0, y: 0 };
+  const num = (value) => {
+    const n = Number(value);
+    return Number.isFinite(n) ? n : 0;
+  };
+  if (typeof raw === 'object') return { x: num(raw.x), y: num(raw.y) };
+  return { x: num(raw), y: 0 };
+}
+
+function readImageOpacity(cfg) {
+  const raw = cfg.opacity;
+  if (raw === undefined || raw === null || raw === '') return 1;
+  const n = Number(raw);
+  return Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 1;
+}
+
 function findGltfClip(animations, name) {
   if (!name) return null;
   return animations.find((clip) => clip.name === name) || null;
@@ -81,6 +103,7 @@ export async function loadModels(config) {
     const scale = cfg.scale ?? 1;
     const rotation = cfg.rotation ?? { x: 0, y: 0, z: 0 };
     const offset = cfg.offset ?? { x: 0, y: 0, z: 0 };
+    const perspective = readPerspective(cfg);
 
     const root = new THREE.Group();
     root.name = `surface-${type}-${instances.length}`;
@@ -132,6 +155,7 @@ export async function loadModels(config) {
         const mat = new THREE.MeshBasicMaterial({
           map: texture,
           transparent: true,
+          opacity: readImageOpacity(cfg),
           side: THREE.DoubleSide,
           depthTest: true,
           depthWrite: false,
@@ -148,7 +172,11 @@ export async function loadModels(config) {
     }
 
     root.scale.setScalar(scale);
-    root.rotation.set(rotation.x, rotation.y, rotation.z);
+    root.rotation.set(
+      (Number(rotation.x) || 0) + perspective.x * DEG,
+      (Number(rotation.y) || 0) + perspective.y * DEG,
+      Number(rotation.z) || 0
+    );
     root.position.set(offset.x ?? 0, offset.y ?? 0, offset.z ?? 0);
     root.visible = baseVisible;
 
@@ -234,6 +262,16 @@ export async function loadModels(config) {
         const h = aspect >= 1 ? baseSize / aspect : baseSize;
         imageMesh.geometry.dispose();
         imageMesh.geometry = new THREE.PlaneGeometry(w, h);
+        return true;
+      },
+
+      /** Прозрачность картинки (панель position-debug). */
+      setOpacity(value) {
+        if (!imageMesh) return false;
+        const n = Number(value);
+        if (!Number.isFinite(n)) return false;
+        imageMesh.material.opacity = Math.min(1, Math.max(0, n));
+        imageMesh.material.needsUpdate = true;
         return true;
       },
 

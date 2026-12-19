@@ -12,6 +12,14 @@ import { createDomPositioner } from './positioner.js';
 import { createVideoShaderCanvas } from './video-shader.js';
 import { createVideoAnimation } from './video-animation.js';
 
+function readOpacity(cfg) {
+  const raw = cfg.opacity;
+  if (raw === undefined || raw === null || raw === '') return null;
+  const num = Number(raw);
+  if (!Number.isFinite(num)) return null;
+  return Math.min(1, Math.max(0, num));
+}
+
 function applyBoxStyles(element, cfg) {
   if (cfg.width !== undefined) {
     element.style.width = typeof cfg.width === 'number' ? `${cfg.width}px` : String(cfg.width);
@@ -61,6 +69,13 @@ export async function createVideoAdapter({
     .join(' ');
   wrapper.dataset.itemId = item.id;
   wrapper.hidden = true;
+
+  // Прозрачность применяется к обёртке целиком (видео + canvas шейдера).
+  function applyOpacity() {
+    const opacity = readOpacity(cfg);
+    wrapper.style.opacity = opacity === null ? '' : String(opacity);
+  }
+  applyOpacity();
 
   const video = document.createElement('video');
   video.setAttribute('playsinline', '');
@@ -196,6 +211,7 @@ export async function createVideoAdapter({
 
   // Переприменить размеры/масштаб/поворот из cfg (вызывает панель position-debug).
   function applyBox() {
+    applyOpacity();
     applyBoxStyles(video, cfg);
     if (shaderCanvas) applyBoxStyles(shaderCanvas.canvas, cfg);
     videoAnimation?.refreshBase?.();

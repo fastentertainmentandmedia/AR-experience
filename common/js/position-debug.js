@@ -34,6 +34,36 @@ function cleanObject(obj) {
   return out;
 }
 
+const DEG = Math.PI / 180;
+
+// perspective: число или { x, y } в градусах → всегда { x, y }.
+function perspectiveOf(cfg) {
+  const raw = cfg?.perspective;
+  if (raw === undefined || raw === null || raw === '') return { x: 0, y: 0 };
+  if (typeof raw === 'object') return { x: num(raw.x), y: num(raw.y) };
+  return { x: num(raw), y: 0 };
+}
+
+function setPerspective(cfg, x, y) {
+  const px = round(num(x));
+  const py = round(num(y));
+  if (px === 0 && py === 0) delete cfg.perspective;
+  else cfg.perspective = { x: px, y: py };
+}
+
+function opacityOf(cfg) {
+  const raw = cfg?.opacity;
+  if (raw === undefined || raw === null || raw === '') return 1;
+  return Math.min(1, Math.max(0, num(raw, 1)));
+}
+
+function setOpacity(cfg, value) {
+  const n = round(Math.min(1, Math.max(0, num(value, 1))), 2);
+  if (n >= 1) delete cfg.opacity;
+  else cfg.opacity = n;
+  return n;
+}
+
 function copyText(text) {
   if (navigator.clipboard?.writeText) {
     return navigator.clipboard.writeText(text).then(
@@ -68,14 +98,26 @@ function buildModelFolder(folder, record, { onCopy, runtime }) {
   // Засеваем cfg текущей позой объекта, чтобы слайдеры читали стабильные
   // значения (анимация каждый кадр двигает model.position).
   if (!cfg.offset) cfg.offset = { x: model.position.x, y: model.position.y, z: model.position.z };
-  if (!cfg.rotation) cfg.rotation = { x: model.rotation.x, y: model.rotation.y, z: model.rotation.z };
+  if (!cfg.rotation) {
+    const p = perspectiveOf(cfg);
+    cfg.rotation = {
+      x: model.rotation.x - p.x * DEG,
+      y: model.rotation.y - p.y * DEG,
+      z: model.rotation.z,
+    };
+  }
   if (cfg.scale === undefined) cfg.scale = model.scale.x;
 
   // Базовая поза анимации всегда собирается из cfg — а не из живого
   // model.position, которое в момент правки может быть в середине анимации.
   const syncBase = () => {
+    const persp = perspectiveOf(cfg);
     model.position.set(num(cfg.offset?.x), num(cfg.offset?.y), num(cfg.offset?.z));
-    model.rotation.set(num(cfg.rotation?.x), num(cfg.rotation?.y), num(cfg.rotation?.z));
+    model.rotation.set(
+      num(cfg.rotation?.x) + persp.x * DEG,
+      num(cfg.rotation?.y) + persp.y * DEG,
+      num(cfg.rotation?.z)
+    );
     model.scale.setScalar(num(cfg.scale, 1));
     inst.animation?.captureBase?.();
   };
@@ -104,6 +146,16 @@ function buildModelFolder(folder, record, { onCopy, runtime }) {
   folder.add(rotation, 'y', -Math.PI, Math.PI, 0.01).name('rotation y');
   folder.add(rotation, 'z', -Math.PI, Math.PI, 0.01).name('rotation z');
 
+  // Перспектива — доп. 3D-наклон в градусах (cfg.perspective).
+  const perspective = {
+    get x() { return perspectiveOf(cfg).x; },
+    set x(v) { const p = perspectiveOf(cfg); setPerspective(cfg, v, p.y); syncBase(); },
+    get y() { return perspectiveOf(cfg).y; },
+    set y(v) { const p = perspectiveOf(cfg); setPerspective(cfg, p.x, v); syncBase(); },
+  };
+  folder.add(perspective, 'x', -180, 180, 1).name('perspective x°');
+  folder.add(perspective, 'y', -180, 180, 1).name('perspective y°');
+
   const scale = {
     get value() { return num(cfg.scale, 1); },
     set value(v) { cfg.scale = v; syncBase(); },
@@ -116,6 +168,15 @@ function buildModelFolder(folder, record, { onCopy, runtime }) {
       set value(v) { cfg.size = v; inst.setSize?.(v); syncBase(); },
     };
     folder.add(size, 'value', 0.05, 6, 0.01).name('size');
+
+    const opacity = {
+      get value() { return opacityOf(cfg); },
+      set value(v) {
+        const n = setOpacity(cfg, v);
+        inst.setOpacity?.(n);
+      },
+    };
+    folder.add(opacity, 'value', 0, 1, 0.01).name('opacity');
   }
 
   const visible = {
@@ -211,6 +272,22 @@ function buildDomFolder(folder, record, { onCopy, runtime }) {
     folder.add(rotation, 'x', -Math.PI, Math.PI, 0.01).name('rotation x');
     folder.add(rotation, 'y', -Math.PI, Math.PI, 0.01).name('rotation y');
     folder.add(rotation, 'z', -Math.PI, Math.PI, 0.01).name('rotation z');
+
+    // Прозрачность и перспектива видео.
+    const opacity = {
+      get value() { return opacityOf(cfg); },
+      set value(v) { setOpacity(cfg, v); adapter.applyBox?.(); },
+    };
+    folder.add(opacity, 'value', 0, 1, 0.01).name('opacity');
+
+    const perspective = {
+      get x() { return perspectiveOf(cfg).x; },
+      set x(v) { const p = perspectiveOf(cfg); setPerspective(cfg, v, p.y); adapter.applyBox?.(); },
+      get y() { return perspectiveOf(cfg).y; },
+      set y(v) { const p = perspectiveOf(cfg); setPerspective(cfg, p.x, v); adapter.applyBox?.(); },
+    };
+    folder.add(perspective, 'x', -180, 180, 1).name('perspective x°');
+    folder.add(perspective, 'y', -180, 180, 1).name('perspective y°');
   }
 
   const visible = {
@@ -317,7 +394,10 @@ function collectSnippet(record) {
     const off = { x: round(num(cfg.offset?.x)), y: round(num(cfg.offset?.y)), z: round(num(cfg.offset?.z)) };
     if (rot.x || rot.y || rot.z) base.rotation = rot;
     if (off.x || off.y || off.z) base.offset = off;
+    const persp = perspectiveOf(cfg);
+    if (persp.x || persp.y) base.perspective = { x: round(persp.x), y: round(persp.y) };
     if (record.type === 'image' && cfg.size !== undefined) base.size = round(cfg.size);
+    if (record.type === 'image' && cfg.opacity !== undefined) base.opacity = round(cfg.opacity, 2);
     if (cfg.animation) base.animation = cfg.animation;
     if (cfg.autoplay === false) base.autoplay = false;
   } else if (record.type === 'video') {
@@ -331,6 +411,9 @@ function collectSnippet(record) {
     if (cfg.scale !== undefined) base.scale = round(cfg.scale);
     const rot = { x: round(num(cfg.rotation?.x)), y: round(num(cfg.rotation?.y)), z: round(num(cfg.rotation?.z)) };
     if (rot.x || rot.y || rot.z) base.rotation = rot;
+    const persp = perspectiveOf(cfg);
+    if (persp.x || persp.y) base.perspective = { x: round(persp.x), y: round(persp.y) };
+    if (cfg.opacity !== undefined) base.opacity = round(cfg.opacity, 2);
   } else if (record.type === 'html') {
     if (cfg.attach) base.attach = cfg.attach;
     if (cfg.at) base.at = { x: round(cfg.at.x, 3), y: round(cfg.at.y, 3) };

@@ -118,8 +118,23 @@ export async function createVideoAnimation({
     return { x: readNumber(rot.x, 0), y: readNumber(rot.y, 0), z: readNumber(rot.z, 0) };
   }
 
+  // Перспектива: дополнительный 3D-наклон в градусах (cfg.perspective:
+  // число или { x, y }). CSS-дистанция перспективы фиксированная.
+  const DEG = Math.PI / 180;
+  const CSS_PERSPECTIVE_PX = 800;
+  function readPerspective() {
+    const p = cfg.perspective;
+    if (p === undefined || p === null || p === '') return { x: 0, y: 0 };
+    if (typeof p === 'object') {
+      return { x: readNumber(p.x, 0), y: readNumber(p.y, 0) };
+    }
+    return { x: readNumber(p, 0), y: 0 };
+  }
+  const hasPerspective = (p) => p.x !== 0 || p.y !== 0;
+
   const baseScale = readNumber(cfg.scale, 1);
   const baseRotation = readRotation();
+  let basePerspective = readPerspective();
 
   const model = {
     position: createVector(0, 0, 0),
@@ -133,16 +148,18 @@ export async function createVideoAnimation({
 
   // Если анимаций нет, scale === 1 и поворота нет — не трогаем inline-transform:
   // обычное видео сохраняет CSS-стили и не создаёт лишний слой.
-  let managesTransform = baseScale !== 1 || hasRotation(baseRotation);
+  let managesTransform = baseScale !== 1 || hasRotation(baseRotation) || hasPerspective(basePerspective);
 
   function applyTransform() {
     if (disposed || !managesTransform) return;
     const p = model.position;
     const r = model.rotation;
     const s = model.scale;
+    const tilt = basePerspective;
+    const perspective = hasPerspective(tilt) ? `perspective(${CSS_PERSPECTIVE_PX}px) ` : '';
     const transform =
-      `translate3d(${p.x * POSITION_UNIT}px, ${-p.y * POSITION_UNIT}px, 0) ` +
-      `rotateX(${r.x}rad) rotateY(${r.y}rad) rotateZ(${r.z}rad) ` +
+      `${perspective}translate3d(${p.x * POSITION_UNIT}px, ${-p.y * POSITION_UNIT}px, 0) ` +
+      `rotateX(${r.x + tilt.x * DEG}rad) rotateY(${r.y + tilt.y * DEG}rad) rotateZ(${r.z}rad) ` +
       `scale3d(${s.x}, ${s.y}, ${s.z})`;
 
     for (const element of targets) {
@@ -239,9 +256,10 @@ export async function createVideoAnimation({
     refreshBase() {
       const scale = readNumber(cfg.scale, 1);
       const rot = readRotation();
+      basePerspective = readPerspective();
       model.scale.set(scale, scale, scale);
       model.rotation.set(rot.x, rot.y, rot.z);
-      if (hasRotation(rot) || scale !== 1) managesTransform = true;
+      if (hasRotation(rot) || scale !== 1 || hasPerspective(basePerspective)) managesTransform = true;
       // Новая база должна учитываться анимациями (иначе ближайший update
       // вернёт старую позу через applyBasePose).
       controller.captureBase?.();
