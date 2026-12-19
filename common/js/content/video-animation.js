@@ -146,8 +146,8 @@ export async function createVideoAnimation({
 
   const hasRotation = (rot) => rot.x !== 0 || rot.y !== 0 || rot.z !== 0;
 
-  // Если анимаций нет, scale === 1 и поворота нет — не трогаем inline-transform:
-  // обычное видео сохраняет CSS-стили и не создаёт лишний слой.
+  // Если анимаций нет, scale === 1, поворота и перспективы нет — не трогаем
+  // inline-transform: обычное видео сохраняет CSS-стили и не создаёт лишний слой.
   let managesTransform = baseScale !== 1 || hasRotation(baseRotation) || hasPerspective(basePerspective);
 
   function applyTransform() {

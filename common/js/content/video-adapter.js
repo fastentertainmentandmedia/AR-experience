@@ -20,6 +20,15 @@ function readOpacity(cfg) {
   return Math.min(1, Math.max(0, num));
 }
 
+// Растушёвка краёв видео, % от размера (0..50).
+function readFeather(cfg) {
+  const raw = cfg.feather;
+  if (raw === undefined || raw === null || raw === '') return 0;
+  const num = Number(raw);
+  if (!Number.isFinite(num) || num <= 0) return 0;
+  return Math.min(50, num);
+}
+
 function applyBoxStyles(element, cfg) {
   if (cfg.width !== undefined) {
     element.style.width = typeof cfg.width === 'number' ? `${cfg.width}px` : String(cfg.width);
@@ -76,6 +85,37 @@ export async function createVideoAdapter({
     wrapper.style.opacity = opacity === null ? '' : String(opacity);
   }
   applyOpacity();
+
+  // Мягкие края: маска на самих media-элементах (обёртка .ar-content-item
+  // имеет нулевой размер, поэтому маска на ней обрезала бы всё содержимое).
+  function applyFeather() {
+    const pct = readFeather(cfg);
+    const targets = [video, shaderCanvas?.canvas].filter(Boolean);
+    const supportsStandard = typeof CSS !== 'undefined'
+      && typeof CSS.supports === 'function'
+      && CSS.supports('mask-composite', 'intersect');
+    let mask = '';
+    if (pct) {
+      const f = `${pct}%`;
+      mask =
+        `linear-gradient(to right, transparent 0%, #000 ${f}, #000 calc(100% - ${f}), transparent 100%), ` +
+        `linear-gradient(to bottom, transparent 0%, #000 ${f}, #000 calc(100% - ${f}), transparent 100%)`;
+    }
+    for (const target of targets) {
+      if (!mask) {
+        target.style.maskImage = '';
+        target.style.webkitMaskImage = '';
+        target.style.maskComposite = '';
+        target.style.webkitMaskComposite = '';
+        continue;
+      }
+      target.style.maskImage = mask;
+      target.style.webkitMaskImage = mask;
+      // intersect — только у верхнего слоя; нижний слой остаётся базовым (add).
+      if (supportsStandard) target.style.maskComposite = 'intersect, add';
+      else target.style.webkitMaskComposite = 'source-in, source-over';
+    }
+  }
 
   const video = document.createElement('video');
   video.setAttribute('playsinline', '');
@@ -147,6 +187,8 @@ export async function createVideoAdapter({
     video.style.opacity = '0';
   }
 
+  applyFeather();
+
   // Видео кликабельно, если для него есть правило tap:<id>
   // (или tap не отключён явно через tap: false).
   const clickable = typeof hasTapHandler === 'function'
@@ -212,6 +254,7 @@ export async function createVideoAdapter({
   // Переприменить размеры/масштаб/поворот из cfg (вызывает панель position-debug).
   function applyBox() {
     applyOpacity();
+    applyFeather();
     applyBoxStyles(video, cfg);
     if (shaderCanvas) applyBoxStyles(shaderCanvas.canvas, cfg);
     videoAnimation?.refreshBase?.();

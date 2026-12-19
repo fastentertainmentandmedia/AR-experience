@@ -64,6 +64,20 @@ function setOpacity(cfg, value) {
   return n;
 }
 
+// feather: растушёвка краёв видео в процентах (0..50).
+function featherOf(cfg) {
+  const raw = cfg?.feather;
+  if (raw === undefined || raw === null || raw === '') return 0;
+  return Math.min(50, Math.max(0, num(raw)));
+}
+
+function setFeather(cfg, value) {
+  const n = round(Math.min(50, Math.max(0, num(value))), 1);
+  if (n <= 0) delete cfg.feather;
+  else cfg.feather = n;
+  return n;
+}
+
 function copyText(text) {
   if (navigator.clipboard?.writeText) {
     return navigator.clipboard.writeText(text).then(
@@ -288,6 +302,12 @@ function buildDomFolder(folder, record, { onCopy, runtime }) {
     };
     folder.add(perspective, 'x', -180, 180, 1).name('perspective x°');
     folder.add(perspective, 'y', -180, 180, 1).name('perspective y°');
+
+    const feather = {
+      get value() { return featherOf(cfg); },
+      set value(v) { setFeather(cfg, v); adapter.applyBox?.(); },
+    };
+    folder.add(feather, 'value', 0, 50, 1).name('feather %');
   }
 
   const visible = {
@@ -414,6 +434,7 @@ function collectSnippet(record) {
     const persp = perspectiveOf(cfg);
     if (persp.x || persp.y) base.perspective = { x: round(persp.x), y: round(persp.y) };
     if (cfg.opacity !== undefined) base.opacity = round(cfg.opacity, 2);
+    if (cfg.feather !== undefined) base.feather = round(cfg.feather, 1);
   } else if (record.type === 'html') {
     if (cfg.attach) base.attach = cfg.attach;
     if (cfg.at) base.at = { x: round(cfg.at.x, 3), y: round(cfg.at.y, 3) };

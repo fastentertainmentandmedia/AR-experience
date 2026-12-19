@@ -29,7 +29,7 @@ export const APP_CONFIG = {
       attach: 'screen',
       at: { x: 0.225, y: 0.135 }
     },
-    gojira: {
+    waves: {
       type: 'video',
       src: './custom/assets/video/waves.mp4',
       attach: 'anchor',
@@ -40,7 +40,23 @@ export const APP_CONFIG = {
         "x": -68,
         "y": -68
       },
-      "scale": 0.51
+      "scale": 0.51,
+      feather: 15,
+  },
+
+  gojira: {
+      type: 'video',
+      src: './custom/assets/video/gojira.mp4',
+      attach: 'anchor',
+      loop: true,
+      shader: 'chromaKeyAR',
+      keyMode: 2,
+      "offset": {
+        "x": -68,
+        "y": -68
+      },
+      "scale": 0.51,
+      //feather: 15,
   },
 
     glow: {
@@ -65,7 +81,7 @@ export const APP_CONFIG = {
   flow: {
     placed: [
       {
-        show: ['gojira', 'glow']
+        show: ['gojira', 'glow', 'waves']
       },
     ],
     start: [{ show: 'buttons' }]
