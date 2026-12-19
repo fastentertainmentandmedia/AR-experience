@@ -34,19 +34,19 @@ export const APP_CONFIG = {
 
 
   content: {
-    money: {
-      type: 'video',
-      src: './custom/assets/video/money.mp4',
-      attach: 'anchor',
-      loop: true,
-      shader: 'chromaKeyAR',
-      keyMode: 1
+    gift: { type: 'model', path: './custom/assets/models/gift.glb' },
+    glow: {
+      type: 'effect',
+      effect: 'glow',
+      color: '#008000',
+      intensity: 3,
+      size: 4
     }
   },
   flow: {
     placed: [
       {
-        show: ['money']
+        show: ['gift', 'glow']
       }
     ]
   },

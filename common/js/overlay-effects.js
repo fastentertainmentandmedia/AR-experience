@@ -3,11 +3,21 @@
 // Универсальная фабрика плоскостных эффектов, привязанных к anchor.
 // Конкретный эффект приходит из custom/assets/overlays/<name>.js:
 //   { EFFECT_ID, FRAGMENT_SHADER, VERTEX_SHADER?, PLANE_SIZE? }
+// Опционально модуль может задать:
+//   DEFAULTS     — значения uniform-ов по умолчанию ({ color, intensity });
+//   BLENDING     — 'normal' | 'additive';
+//   DEPTH_TEST   — true | false (false рисует поверх 3D-объектов);
+//   RENDER_ORDER — порядок отрисовки прозрачных объектов.
 //
 // Возвращает API: { mesh, material, activate, deactivate, update, dispose }.
 // ============================================================
 
 import * as THREE from 'three';
+
+const BLENDING_MODES = {
+  normal: THREE.NormalBlending,
+  additive: THREE.AdditiveBlending,
+};
 
 const DEFAULT_VERTEX_SHADER = /* glsl */`
   varying vec2 vUv;
@@ -42,24 +52,33 @@ export function createOverlayEffect({
   const vertexShader = effectModule?.VERTEX_SHADER || DEFAULT_VERTEX_SHADER;
   const planeSize = planeSizeOverride ?? effectModule?.PLANE_SIZE ?? 1.0;
 
+  const defaults = effectModule?.DEFAULTS || {};
+  const defaultColor = defaults.color ?? 0xffffff;
+  const defaultIntensity = Number(defaults.intensity);
+  const blending = BLENDING_MODES[effectModule?.BLENDING] ?? THREE.NormalBlending;
+  const depthTest = effectModule?.DEPTH_TEST ?? true;
+  const renderOrder = effectModule?.RENDER_ORDER ?? 1;
+
   const material = new THREE.ShaderMaterial({
     uniforms: {
-      uTime:     { value: 0 },
-      uProgress: { value: startVisible ? 1 : 0 }, // 0..1, плавное включение
-      uColor:    { value: new THREE.Color(0xffffff) },
+      uTime:      { value: 0 },
+      uProgress:  { value: startVisible ? 1 : 0 }, // 0..1, плавное включение
+      uColor:     { value: new THREE.Color(defaultColor) },
+      uIntensity: { value: Number.isFinite(defaultIntensity) ? defaultIntensity : 1 },
     },
     vertexShader,
     fragmentShader,
     transparent: true,
-    depthTest: true,
+    depthTest,
     depthWrite: false,
     side: THREE.DoubleSide,
+    blending,
   });
 
   const geometry = new THREE.PlaneGeometry(planeSize, planeSize);
   const mesh = new THREE.Mesh(geometry, material);
   mesh.rotation.x = horizontal ? -Math.PI / 2 : 0; // горизонтально, как стол
-  mesh.renderOrder = 1;
+  mesh.renderOrder = renderOrder;
   mesh.visible = startVisible;
   parent.add(mesh);
 

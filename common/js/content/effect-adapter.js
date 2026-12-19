@@ -33,6 +33,12 @@ export async function createEffectAdapter({ item, scene }) {
   if (cfg.color) {
     effect.material.uniforms.uColor.value.set(cfg.color);
   }
+  if (cfg.intensity !== undefined && cfg.intensity !== null && cfg.intensity !== '') {
+    const intensity = Number(cfg.intensity);
+    if (Number.isFinite(intensity)) {
+      effect.material.uniforms.uIntensity.value = intensity;
+    }
+  }
 
   const off = cfg.offset || {};
   effect.mesh.position.set(
