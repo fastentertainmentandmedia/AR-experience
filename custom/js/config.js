@@ -17,23 +17,6 @@ export const APP_CONFIG = {
     cvHeight: 480,
   },
 
-  /*
-  placement: {
-    mode: 'marker',
-    allowTap: false,
-    autoPoint: { x: 0.5, y: 0.62 },
-    retryMs: 500,
-    marker: {
-      dictionary: 'DICT_4X4_50',
-      id: 0,
-      confirmFrames: 2,
-      scanIntervalMs: 120,
-      minSize: 24,
-    },
-  },
-*/
-
-
   content: {
     buttons: {
       type: 'html',
@@ -42,36 +25,91 @@ export const APP_CONFIG = {
       anchorHeight: 0.45,
       placement: { mode: 'auto', point: { x: 0.5, y: 0.62 } },
     },
-    video: {
+
+    rocket: {
       type: 'video',
       src: './custom/assets/video/rocket.mp4',
       attach: 'anchor',
       placement: {
-    mode: 'marker',
-    allowTap: false,
-    autoPoint: { x: 0.5, y: 0.62 },
-    retryMs: 500,
-    marker: {
-      dictionary: 'DICT_4X4_50',
-      id: 0,
-      confirmFrames: 2,
-      scanIntervalMs: 120,
-      minSize: 24,
-    },
-  }, // видео появится на ArUco-метке
+        mode: 'marker',
+        marker: {
+          dictionary: 'DICT_4X4_50',
+          id: 0,
+          confirmFrames: 2,
+          scanIntervalMs: 120,
+          minSize: 24,
+        },
+      },
       shader: 'chromaKeyAR',
       keyMode: 2,
-      "offset": {
-        "x": -366,
-        "y": -238
-      },
-      anchorHeight: 0.6,
+      offset: { x: -172, y: 18 },
+      anchorHeight: 0.81,
       smooth: 0.38,
-      width: 275,
-      height: 237,
-      scale: 2.92,
       width: 320,
       height: 295,
+      scale: 1.35,
+      radius: 16,
+      muted: true,
+      loop: true,
+      autoplay: true,
+      controls: false,
+      visible: false,
+      tap: false,
+    },
+
+    money: {
+      type: 'video',
+      src: './custom/assets/video/money.mp4',
+      attach: 'anchor',
+      placement: {
+        mode: 'marker',
+        marker: {
+          dictionary: 'DICT_4X4_50',
+          id: 0,
+          confirmFrames: 2,
+          scanIntervalMs: 120,
+          minSize: 24,
+        },
+      },
+      shader: 'chromaKeyAR',
+      keyMode: 1,
+      offset: { x: -172, y: 18 },
+      anchorHeight: 0.81,
+      smooth: 0.38,
+      width: 320,
+      height: 295,
+      scale: 1.35,
+      radius: 16,
+      muted: true,
+      loop: true,
+      autoplay: true,
+      controls: false,
+      visible: false,
+      tap: false,
+    },
+
+    gojira: {
+      type: 'video',
+      src: './custom/assets/video/gojira.mp4',
+      attach: 'anchor',
+      placement: {
+        mode: 'marker',
+        marker: {
+          dictionary: 'DICT_4X4_50',
+          id: 0,
+          confirmFrames: 2,
+          scanIntervalMs: 120,
+          minSize: 24,
+        },
+      },
+      shader: 'chromaKeyAR',
+      keyMode: 2,
+      offset: { x: -172, y: 18 },
+      anchorHeight: 0.81,
+      smooth: 0.38,
+      width: 320,
+      height: 295,
+      scale: 1.35,
       radius: 16,
       muted: true,
       loop: true,
@@ -81,15 +119,37 @@ export const APP_CONFIG = {
       tap: false,
     },
   },
+
   flow: {
     placed: [{ show: 'buttons' }],
+
     'select:buttons': [
-      { when: { value: '1' }, do: [{ show: 'video' }] },
+      {
+        when: { value: '1' },
+        do: [
+          { hide: ['gojira', 'money'] },
+          { show: 'rocket' },
+        ],
+      },
+      {
+        when: { value: '2' },
+        do: [
+          { hide: ['rocket', 'money'] },
+          { show: 'gojira' },
+        ],
+      },
+      {
+        when: { value: '3' },
+        do: [
+          { hide: ['rocket', 'gojira'] },
+          { show: 'money' },
+        ],
+      },
     ],
   },
+
   actions: {},
   shadow: { enabled: false, size: 0.8 },
   debugTools: true,
-  positionDebug: true
+  positionDebug: true,
 };
-
