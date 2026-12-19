@@ -260,6 +260,31 @@ function buildEffectFolder(folder, record, { onCopy, runtime }) {
   };
   folder.add(size, 'value', 0.1, 6, 0.05).name('size');
 
+  // Параметры uniform-ов эффекта: цвет и числовые настройки (например, glow).
+  const uniforms = adapter.effect?.material?.uniforms || {};
+  const fragmentShader = adapter.effect?.material?.fragmentShader || '';
+  if (uniforms.uColor) {
+    const color = {
+      get value() { return '#' + uniforms.uColor.value.getHexString(); },
+      set value(v) { uniforms.uColor.value.set(v); cfg.color = v; },
+    };
+    folder.addColor(color, 'value').name('color');
+  }
+  const bindUniform = (key, uniformName, min, max, step) => {
+    const uniform = uniforms[uniformName];
+    if (!uniform) return;
+    const proxy = {
+      get value() { return num(uniform.value); },
+      set value(v) { uniform.value = v; cfg[key] = v; },
+    };
+    folder.add(proxy, 'value', min, max, step).name(key);
+  };
+  if (fragmentShader.includes('uIntensity')) bindUniform('intensity', 'uIntensity', 0, 3, 0.05);
+  bindUniform('falloff', 'uFalloff', 0.5, 10, 0.1);
+  bindUniform('core', 'uCore', 0, 1, 0.01);
+  bindUniform('pulse', 'uPulse', 0, 1, 0.01);
+  bindUniform('pulseSpeed', 'uPulseSpeed', 0, 10, 0.1);
+
   const visible = {
     get value() { return mesh.visible; },
     set value(v) {
@@ -316,6 +341,10 @@ function collectSnippet(record) {
   } else if (record.type === 'effect') {
     const mesh = record.adapter.mesh;
     if (mesh) {
+      if (cfg.color) base.color = cfg.color;
+      for (const key of ['intensity', 'falloff', 'core', 'pulse', 'pulseSpeed']) {
+        if (cfg[key] !== undefined) base[key] = round(cfg[key]);
+      }
       const off = { x: round(num(cfg.offset?.x)), y: round(num(cfg.offset?.y, 0.02)), z: round(num(cfg.offset?.z)) };
       base.offset = cleanObject(off);
       if (cfg.rotation) base.rotation = round(cfg.rotation);

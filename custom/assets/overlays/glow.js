@@ -5,17 +5,23 @@
 // и на виртуальных 3D-объектах, и на физических объектах в сцене
 // камеры (аддитивно складывается с фоном камеры).
 //
-// РУЧКИ УПРАВЛЕНИЯ (правьте значения здесь):
+// Все настройки задаются в config.js у элемента type: 'effect':
+//   glow: {
+//     type: 'effect',
+//     effect: 'glow',
+//     color: '#6ef2ff',   // цвет свечения (hex / css)
+//     intensity: 1.6,     // сила свечения: 0..3 (0 — выключено)
+//     falloff: 3.2,       // затухание к краям: 0.5..10 (больше — компактнее)
+//     core: 0.55,         // доля яркого ядра: 0..1
+//     pulse: 0.08,        // амплитуда пульсации: 0..1 (0 — без пульсации)
+//     pulseSpeed: 2.0,    // скорость пульсации: 0..10
+//     size: 1.6,          // размер плоскости: 0.5..4
+//     offset: { x: 0, y: 0.02, z: 0 },
+//     rotation: 0,
+//   }
+//
+// Значения ниже — fallback, если поле не указано в конфиге.
 // ============================================================
-
-export const GLOW_SETTINGS = {
-  color: '#6ef2ff',   // цвет свечения (hex / css)
-  intensity: 1.6,     // сила свечения: 0 — выключено, 2 — ярко
-  falloff: 3.2,       // скорость затухания к краям (больше — компактнее)
-  core: 0.55,         // доля яркого ядра в центре (0..1)
-  pulse: 0.08,        // амплитуда пульсации (0 — без пульсации)
-  pulseSpeed: 2.0,    // скорость пульсации
-};
 
 // Свечение должно ложиться поверх виртуальных объектов и фона камеры,
 // поэтому blending аддитивный, а depthTest выключен.
@@ -25,24 +31,29 @@ export const RENDER_ORDER = 2;
 
 export const PLANE_SIZE = 1.6;
 
-// Значения uniform-ов по умолчанию. В config.js их можно переопределить:
-//   { type: 'effect', effect: 'glow', color: '#ffbf5a', intensity: 2 }
 export const DEFAULTS = {
-  color: GLOW_SETTINGS.color,
-  intensity: GLOW_SETTINGS.intensity,
+  color: '#6ef2ff',
+  intensity: 1.6,
 };
 
-const FALLOFF = Number(GLOW_SETTINGS.falloff) || 3.2;
-const CORE = Math.min(1, Math.max(0, Number(GLOW_SETTINGS.core) || 0));
-const PULSE = Number(GLOW_SETTINGS.pulse) || 0;
-const PULSE_SPEED = Number(GLOW_SETTINGS.pulseSpeed) || 0;
-const CORE_FALLOFF = FALLOFF * 7;
+// Дополнительные uniform-ы: имя → значение по умолчанию.
+// Ключ конфига получается из имени без u: uFalloff → falloff, uPulseSpeed → pulseSpeed.
+export const UNIFORMS = {
+  uFalloff: 3.2,
+  uCore: 0.55,
+  uPulse: 0.08,
+  uPulseSpeed: 2.0,
+};
 
 export const FRAGMENT_SHADER = /* glsl */`
   uniform float uTime;
   uniform float uProgress;
   uniform float uIntensity;
   uniform vec3 uColor;
+  uniform float uFalloff;
+  uniform float uCore;
+  uniform float uPulse;
+  uniform float uPulseSpeed;
   varying vec2 vUv;
 
   void main() {
@@ -55,12 +66,14 @@ export const FRAGMENT_SHADER = /* glsl */`
     float edge = smoothstep(1.0, 0.55, d);
 
     // Широкий ореол + яркое ядро в центре
-    float halo = exp(-d * d * ${FALLOFF.toFixed(3)});
-    float coreGlow = exp(-d * d * ${CORE_FALLOFF.toFixed(3)});
+    float falloff = max(uFalloff, 0.001);
+    float coreMix = clamp(uCore, 0.0, 1.0);
+    float halo = exp(-d * d * falloff);
+    float coreGlow = exp(-d * d * falloff * 7.0);
 
     // Лёгкое «дыхание» свечения
-    float breathe = 1.0 + ${PULSE.toFixed(3)} * sin(uTime * ${PULSE_SPEED.toFixed(3)});
-    float energy = (halo * (1.0 - ${CORE.toFixed(3)}) + coreGlow * ${CORE.toFixed(3)})
+    float breathe = 1.0 + uPulse * sin(uTime * uPulseSpeed);
+    float energy = (halo * (1.0 - coreMix) + coreGlow * coreMix)
       * edge * breathe * uProgress;
     if (energy < 0.002) discard;
 

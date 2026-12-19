@@ -18,7 +18,7 @@ export const APP_CONFIG = {
   },
 
   placement: {
-    mode: 'marker',
+    mode: 'tap',
     allowTap: false,
     autoPoint: { x: 0, y: 0 },
     retryMs: 500,
@@ -34,13 +34,22 @@ export const APP_CONFIG = {
 
 
   content: {
-    gift: { type: 'model', path: './custom/assets/models/gift.glb' },
+    gift: {
+      type: 'model',
+      path: './custom/assets/models/gift.glb',
+      scale: 0.5,
+      animation: 'giftBox'
+    },
     glow: {
       type: 'effect',
       effect: 'glow',
-      color: '#008000',
+      color: '#FF0000',
       intensity: 3,
-      size: 4
+      size: 4,
+      falloff: 10,
+      core: 0.1,
+      pulse: 0,
+      pulseSpeed: 0
     }
   },
   flow: {
@@ -53,6 +62,6 @@ export const APP_CONFIG = {
   actions: {},
   shadow: { enabled: false, size: 0.8 },
   debugTools: false,
-  positionDebug: true
+  positionDebug: false
 };
 

@@ -5,6 +5,8 @@
 //   { EFFECT_ID, FRAGMENT_SHADER, VERTEX_SHADER?, PLANE_SIZE? }
 // Опционально модуль может задать:
 //   DEFAULTS     — значения uniform-ов по умолчанию ({ color, intensity });
+//   UNIFORMS     — доп. uniform-ы по умолчанию ({ uName: value }); значение
+//                  из конфига берётся по ключу без u (uFalloff → falloff);
 //   BLENDING     — 'normal' | 'additive';
 //   DEPTH_TEST   — true | false (false рисует поверх 3D-объектов);
 //   RENDER_ORDER — порядок отрисовки прозрачных объектов.
@@ -18,6 +20,17 @@ const BLENDING_MODES = {
   normal: THREE.NormalBlending,
   additive: THREE.AdditiveBlending,
 };
+
+function numericConfigValue(raw) {
+  if (raw === undefined || raw === null || raw === '') return null;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : null;
+}
+
+function uniformToConfigKey(name) {
+  if (!name.startsWith('u') || name.length < 2) return name;
+  return name[1].toLowerCase() + name.slice(2);
+}
 
 const DEFAULT_VERTEX_SHADER = /* glsl */`
   varying vec2 vUv;
@@ -54,18 +67,26 @@ export function createOverlayEffect({
 
   const defaults = effectModule?.DEFAULTS || {};
   const defaultColor = defaults.color ?? 0xffffff;
-  const defaultIntensity = Number(defaults.intensity);
+  const defaultIntensity = numericConfigValue(defaults.intensity) ?? 1;
   const blending = BLENDING_MODES[effectModule?.BLENDING] ?? THREE.NormalBlending;
   const depthTest = effectModule?.DEPTH_TEST ?? true;
   const renderOrder = effectModule?.RENDER_ORDER ?? 1;
 
+  const baseUniforms = {
+    uTime:      { value: 0 },
+    uProgress:  { value: startVisible ? 1 : 0 }, // 0..1, плавное включение
+    uColor:     { value: new THREE.Color(defaultColor) },
+    uIntensity: { value: defaultIntensity },
+  };
+  const extraUniformDefs = Object.entries(effectModule?.UNIFORMS || {})
+    .filter(([name]) => !(name in baseUniforms));
+  const uniforms = { ...baseUniforms };
+  for (const [name, value] of extraUniformDefs) {
+    uniforms[name] = { value };
+  }
+
   const material = new THREE.ShaderMaterial({
-    uniforms: {
-      uTime:      { value: 0 },
-      uProgress:  { value: startVisible ? 1 : 0 }, // 0..1, плавное включение
-      uColor:     { value: new THREE.Color(defaultColor) },
-      uIntensity: { value: Number.isFinite(defaultIntensity) ? defaultIntensity : 1 },
-    },
+    uniforms,
     vertexShader,
     fragmentShader,
     transparent: true,
@@ -88,6 +109,22 @@ export function createOverlayEffect({
   return {
     mesh,
     material,
+    applyConfig(config = {}) {
+      const cfg = config || {};
+      if (cfg.color) {
+        material.uniforms.uColor.value.set(cfg.color);
+      }
+      const intensity = numericConfigValue(cfg.intensity);
+      if (intensity !== null) {
+        material.uniforms.uIntensity.value = intensity;
+      }
+      for (const [name] of extraUniformDefs) {
+        const value = numericConfigValue(cfg[uniformToConfigKey(name)]);
+        if (value !== null) {
+          material.uniforms[name].value = value;
+        }
+      }
+    },
     activate() {
       active = true;
       mesh.visible = true;
