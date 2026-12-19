@@ -23,7 +23,7 @@ export async function createEffectAdapter({ item, scene }) {
   }
 
   const effect = createOverlayEffect({
-    parent: scene.anchorRoot,
+    parent: item.placement ? scene.getAnchorGroup(item.id) : scene.anchorRoot,
     effectModule,
     startVisible: false,
     planeSize: cfg.size ?? null,

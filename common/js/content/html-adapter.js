@@ -173,6 +173,7 @@ export async function createHtmlAdapter({
     scene,
     defaultAttach: 'anchor',
     defaultAnchorHeight: 0.45,
+    anchorId: item.placement ? item.id : null,
   });
 
   const withHookContext = (ctx = {}) => ({

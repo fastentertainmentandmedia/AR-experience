@@ -11,6 +11,7 @@
 // ============================================================
 
 const CONTENT_TYPES = new Set(['model', 'image', 'html', 'video', 'filter', 'effect']);
+const PLACEMENT_MODES = new Set(['auto', 'marker', 'tap']);
 
 const TYPE_ALIASES = {
   model3d: 'model',
@@ -24,6 +25,36 @@ function normalizeType(type) {
   const key = type.trim().toLowerCase();
   const resolved = TYPE_ALIASES[key] || key;
   return CONTENT_TYPES.has(resolved) ? resolved : null;
+}
+
+// placement элемента: строка 'auto' | 'marker' | 'tap' или объект { mode, ... }.
+// null/undefined — элемент использует общий placement из APP_CONFIG.placement.
+function normalizePlacement(value, itemId) {
+  if (value === undefined || value === null) return null;
+  if (typeof value === 'string') {
+    const mode = value.trim().toLowerCase();
+    if (!PLACEMENT_MODES.has(mode)) {
+      console.warn(
+        `[flow] элемент "${itemId}": неизвестный placement.mode "${value}" — используется общий placement`
+      );
+      return null;
+    }
+    return { mode };
+  }
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    const rawMode = typeof value.mode === 'string' ? value.mode.trim().toLowerCase() : '';
+    if (!PLACEMENT_MODES.has(rawMode)) {
+      console.warn(
+        `[flow] элемент "${itemId}": неизвестный placement.mode "${value.mode}" — используется общий placement`
+      );
+      return null;
+    }
+    return { ...value, mode: rawMode };
+  }
+  console.warn(
+    `[flow] элемент "${itemId}": placement должен быть строкой или объектом — используется общий placement`
+  );
+  return null;
 }
 
 function cloneValue(value) {
@@ -256,6 +287,21 @@ export function normalizeScenarioConfig(rawConfig = {}) {
         source: 'content',
         autoShow: cfg.visible !== false,
       });
+    }
+  }
+
+  // === Placement каждого элемента ===
+  // Элемент может задать собственный способ появления якоря:
+  //   placement: 'auto' | 'marker' | 'tap'
+  //   placement: { mode: 'auto', point: { x, y } }
+  // Без placement элемент использует общий APP_CONFIG.placement.
+  for (const item of items) {
+    const placement = normalizePlacement(item.config.placement, item.id);
+    item.placement = placement;
+    if (placement) {
+      item.config.placement = placement;
+    } else {
+      delete item.config.placement;
     }
   }
 

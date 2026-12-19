@@ -27,6 +27,7 @@ export function createDomPositioner({
   defaultAttach = 'anchor',
   defaultAnchorHeight = 0.45,
   smoothFactor = 0.18,
+  anchorId = null,
 }) {
   let smoothX = null;
   let smoothY = null;
@@ -58,7 +59,9 @@ export function createDomPositioner({
       x = clamp01(at.x ?? 0.5) * w + toNumber(offset.x);
       y = clamp01(at.y ?? 0.5) * h + toNumber(offset.y);
     } else {
-      const pos = scene.getAnchorScreenPosition(anchorHeight);
+      const pos = anchorId
+        ? scene.getAnchorScreenPosition(anchorId, anchorHeight)
+        : scene.getAnchorScreenPosition(anchorHeight);
       if (!pos) return;
       const targetX = pos.x + toNumber(offset.x);
       const targetY = pos.y + toNumber(offset.y);

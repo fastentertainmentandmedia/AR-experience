@@ -30,7 +30,8 @@ export async function createModelAdapters({ items = [], scene, emit }) {
     if (!inst) continue;
 
     const root = inst.object;
-    scene.anchorRoot.add(root);
+    const parent = item.placement ? scene.getAnchorGroup(item.id) : scene.anchorRoot;
+    parent.add(root);
     root.visible = false;
 
     // Стартуем скрытыми: показом управляет flow.
@@ -94,7 +95,7 @@ export async function createModelAdapters({ items = [], scene, emit }) {
       },
 
       dispose() {
-        scene.anchorRoot.remove(root);
+        parent.remove(root);
       },
     };
 

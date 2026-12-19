@@ -46,6 +46,11 @@ export class ARScene {
     this.anchorRoot.visible = false;
     this.scene.add(this.anchorRoot);
 
+    // Дополнительные якоря элементов (дочерние группы anchorRoot).
+    // Хранят смещение в локальных координатах корневого якоря и следуют
+    // за ним без отдельного трекинга/OpenCV.
+    this.anchors = new Map();
+
     // Контактная тень под объектом (из Edge)
     this.shadow = null;
     if (shadow.enabled !== false) {
@@ -65,6 +70,7 @@ export class ARScene {
     this._groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     this._hit = new THREE.Vector3();
     this._worldPos = new THREE.Vector3();
+    this._anchorLocal = new THREE.Vector3();
 
     this._resize();
     window.addEventListener('resize', () => this._resize());
@@ -163,6 +169,64 @@ export class ARScene {
     return true;
   }
 
+  // ---------- Дополнительные якоря элементов ----------
+
+  getAnchorEntry(anchorId) {
+    const id = String(anchorId);
+    let entry = this.anchors.get(id);
+    if (!entry) {
+      const group = new THREE.Group();
+      group.name = `anchor:${id}`;
+      this.anchorRoot.add(group);
+      entry = { id, group, placed: false };
+      this.anchors.set(id, entry);
+    }
+    return entry;
+  }
+
+  /** Группа якоря элемента (создаётся лениво, живёт внутри anchorRoot). */
+  getAnchorGroup(anchorId) {
+    return this.getAnchorEntry(anchorId).group;
+  }
+
+  /** Готов ли якорь: без id — корневой, с id — якорь элемента. */
+  isAnchorReady(anchorId = null) {
+    if (!this.placed || !this.anchorRoot.visible) return false;
+    if (anchorId === null || anchorId === undefined) return true;
+    const entry = this.anchors.get(String(anchorId));
+    return !!entry && entry.placed;
+  }
+
+  /**
+   * Поставить дочерний якорь элемента в мировую точку плоскости.
+   * Смещение переводится в локальные координаты anchorRoot.
+   */
+  placeAnchorAtWorld(anchorId, worldPoint) {
+    if (!this.placed || !this.anchorRoot.visible) return false;
+    const entry = this.getAnchorEntry(anchorId);
+    this.anchorRoot.updateMatrixWorld(true);
+    const local = this._anchorLocal.copy(worldPoint);
+    this.anchorRoot.worldToLocal(local);
+    entry.group.position.copy(local);
+    entry.placed = true;
+    return true;
+  }
+
+  placeAnchorAtCss(anchorId, cssX, cssY, rectW, rectH) {
+    const hit = this.screenPointOnSurface(cssX, cssY, rectW, rectH);
+    if (!hit) return false;
+    return this.placeAnchorAtWorld(anchorId, hit);
+  }
+
+  /** Якорь элемента совпадает с корневым (первый объект в точке размещения). */
+  placeAnchorAtOrigin(anchorId) {
+    if (!this.placed || !this.anchorRoot.visible) return false;
+    const entry = this.getAnchorEntry(anchorId);
+    entry.group.position.set(0, 0, 0);
+    entry.placed = true;
+    return true;
+  }
+
   /**
    * Обновить положение якоря по координатам CV-кадра.
    * CV-точка переводится в CSS-точку (с учётом cover) и
@@ -204,17 +268,43 @@ export class ARScene {
   removeObject() {
     this.placed = false;
     this.anchorRoot.visible = false;
+    for (const entry of this.anchors.values()) {
+      entry.placed = false;
+      entry.group.position.set(0, 0, 0);
+    }
   }
 
   /**
    * Экранная CSS-позиция якоря (после рендера / updateMatrixWorld).
    * Используется для позиционирования HTML-оверлея.
+   *   getAnchorScreenPosition(height) — корневой якорь (старый вызов);
+   *   getAnchorScreenPosition(anchorId, height) — якорь элемента.
    */
-  getAnchorScreenPosition(worldHeightOffset = 0) {
+  getAnchorScreenPosition(anchorIdOrHeight = null, worldHeightOffset = 0) {
     if (!this.anchorRoot.visible) return null;
+
+    let anchorId = null;
+    let heightOffset = worldHeightOffset;
+    if (typeof anchorIdOrHeight === 'number') {
+      heightOffset = anchorIdOrHeight;
+    } else if (typeof anchorIdOrHeight === 'string') {
+      anchorId = anchorIdOrHeight;
+    } else if (anchorIdOrHeight && typeof anchorIdOrHeight === 'object') {
+      anchorId = anchorIdOrHeight.anchorId ?? null;
+      heightOffset = anchorIdOrHeight.height ?? worldHeightOffset;
+    }
+
+    let node = this.anchorRoot;
+    if (anchorId !== null) {
+      const entry = this.anchors.get(String(anchorId));
+      if (!entry || !entry.placed) return null;
+      node = entry.group;
+    }
+
     this.anchorRoot.updateMatrixWorld(true);
-    this._worldPos.setFromMatrixPosition(this.anchorRoot.matrixWorld);
-    if (worldHeightOffset) this._worldPos.y += worldHeightOffset;
+    node.updateMatrixWorld(true);
+    this._worldPos.setFromMatrixPosition(node.matrixWorld);
+    if (heightOffset) this._worldPos.y += heightOffset;
     this._worldPos.project(this.camera);
     const w = this.container.clientWidth;
     const h = this.container.clientHeight;

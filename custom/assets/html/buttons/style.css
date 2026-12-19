@@ -1,0 +1,45 @@
+/* ============================================================
+   [FILE: custom/assets/html/buttons/style.css]
+   Стили пакета buttons: три прямоугольные кнопки 1 / 2 / 3.
+   Подключаются внутри Shadow DOM рядом с template.html.
+   ============================================================ */
+
+.buttons-menu {
+  display: flex;
+  gap: 10px;
+  transform: translate(-50%, -100%);
+  pointer-events: auto;
+  font-family: var(--ar-font-family, system-ui, -apple-system, "Segoe UI", sans-serif);
+  box-sizing: border-box;
+}
+
+.buttons-menu__btn {
+  min-width: 64px;
+  padding: 14px 22px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--ar-gift-info-bg, rgba(18, 17, 36, 0.92));
+  color: var(--ar-gift-info-color, #fff);
+  font-family: inherit;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1;
+  text-align: center;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+  transition: background 0.15s ease, transform 0.1s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.buttons-menu__btn:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.buttons-menu__btn:active {
+  transform: scale(0.97);
+}
+
+.buttons-menu__btn:focus-visible {
+  outline: 2px solid #6ef2ff;
+  outline-offset: 2px;
+}

@@ -28,6 +28,7 @@ import { createEffectAdapter } from './content/effect-adapter.js';
 import { createHtmlAdapter } from './content/html-adapter.js';
 import { createVideoAdapter } from './content/video-adapter.js';
 import { createFilterManager, createFilterAdapter } from './content/filter-manager.js';
+import { PlacementManager } from './placement/placement-manager.js';
 import { DebugOverlay } from './debug-overlay.js';
 import { initPositionDebug } from './position-debug.js';
 import { cvToCss } from './screen-mapping.js';
@@ -93,13 +94,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   // === Настройки триггера размещения ===
   const placementCfg = APP_CONFIG.placement || {};
   const placementMode = placementCfg.mode || 'tap';
-  // В режиме tap размещение тапом работает всегда; allowTap влияет только
-  // на auto/marker (по умолчанию там выключено).
-  const allowTapPlacement =
-    placementMode === 'tap' || placementCfg.allowTap === true;
-  const markerCfg = placementCfg.marker || {};
-  const autoPoint = placementCfg.autoPoint || { x: 0.5, y: 0.62 };
-  const autoRetryMs = placementCfg.retryMs ?? 500;
 
   // === UI helpers ===
   let lastStatusText = '';
@@ -188,6 +182,23 @@ document.addEventListener('DOMContentLoaded', async () => {
     runtime,
   };
   const emitFlow = (eventName, payload) => runtime.emit(eventName, payload);
+
+  // === Размещение якорей (общий placement + индивидуальный у элементов) ===
+  const placementManager = new PlacementManager({
+    appConfig: APP_CONFIG,
+    items: scenario.items,
+    scene,
+    tracker,
+    video,
+    container,
+    cameraManager,
+    emit: emitFlow,
+    setStatus,
+    showHint,
+    trackGoal,
+  });
+  runtime.services.placement = placementManager;
+  window.__AR_PLACEMENT__ = placementManager;
 
   // === Фон камеры и менеджер фильтров ===
   // Базовый пасс рисует видео камеры; фильтры — отдельные элементы content
@@ -311,8 +322,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   // === Тень/контент при сбросе размещения ===
   function resetPlacementVisuals() {
     scene.removeObject();
-    runtime.reset();
-    resetPlacementTrigger();
+    placementManager.reset();
+    return runtime.reset();
   }
 
   function getPlacementPrompt() {
@@ -340,8 +351,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   // === Обработка переключения камеры ===
   async function handleCameraSwitched() {
     tracker.reset();
-    resetPlacementVisuals();
+    await resetPlacementVisuals();
     if (runtime.hasHandler('start')) emitFlow('start', { source: 'camera-switch' });
+    placementManager.armInitial();
     filterManager.refreshAspects();
     const prompt = getPlacementPrompt();
     setStatus(prompt.status, 'warn');
@@ -370,20 +382,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       setStatus('Ошибка камеры', 'error');
     },
   });
-
-  // === Размещение: тап / авто / метка ===
-  // Состояние авто-размещения и поиска метки
-  let lastTriggerAt = 0;
-  let lastAutoFailReason = '';
-  let lastMarkerFailHintAt = 0;
-  let markerHits = 0;
-
-  function resetPlacementTrigger() {
-    lastTriggerAt = 0;
-    lastAutoFailReason = '';
-    lastMarkerFailHintAt = 0;
-    markerHits = 0;
-  }
 
   /**
    * Найти id элемента сценария по инстансу 3D-модели.
@@ -444,203 +442,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
-  /**
-   * Найти точку на плоскости поверхности.
-   * Для auto/marker, если точка выше горизонта, пробуем сместиться ниже
-   * по экрану: метка/авто-точка могут оказаться в верхней половине кадра,
-   * а плоскость стола в сцене расположена ниже линии горизонта.
-   */
-  function resolveSurfacePoint(cssX, cssY, w, h, allowFallback) {
-    let hit = scene.screenPointOnSurface(cssX, cssY, w, h);
-    if (hit) return { cssX, cssY, hit };
-
-    if (!allowFallback) return null;
-
-    for (const step of [0.06, 0.12, 0.2]) {
-      const y = Math.min(h - 1, cssY + h * step);
-      hit = scene.screenPointOnSurface(cssX, y, w, h);
-      if (hit) return { cssX, cssY: y, hit };
-    }
-    return null;
-  }
-
-  function tryPlaceAt(cssX, cssY, source = 'tap') {
-    if (!cameraManager.isRunning()) return false;
-
-    if (!tracker.isCvReady()) {
-      if (source !== 'auto') showHint('Модуль трекинга ещё загружается…', 2000);
-      return false;
-    }
-
-    const w = container.clientWidth;
-    const h = container.clientHeight;
-
-    // Точка должна проецироваться на плоскость поверхности
-    const target = resolveSurfacePoint(cssX, cssY, w, h, source !== 'tap');
-    if (!target) {
-      if (source === 'tap') {
-        showHint('Наведите камеру на поверхность (стол) в кадре', 2200);
-      }
-      return false;
-    }
-
-    if (target.cssY !== cssY) {
-      console.log(
-        `[${source}] точка (${cssX.toFixed(1)}, ${cssY.toFixed(1)}) выше горизонта, ` +
-        `смещена на (${target.cssX.toFixed(1)}, ${target.cssY.toFixed(1)})`
-      );
-      cssX = target.cssX;
-      cssY = target.cssY;
-    }
-
-    const res = tracker.placeAtCss(cssX, cssY, w, h);
-
-    if (!res.ok) {
-      if (source === 'auto') {
-        // Авто-режим: без спама подсказками, только статус при смене причины
-        if (res.reason !== lastAutoFailReason) {
-          lastAutoFailReason = res.reason;
-          if (res.reason === 'few-points') {
-            setStatus('Ищу текстурированную поверхность…', 'warn');
-          }
-        }
-        return false;
-      }
-
-      switch (res.reason) {
-        case 'few-points':
-          setStatus('Недостаточно характерных точек', 'warn');
-          if (source === 'marker') {
-            const now = performance.now();
-            if (now - lastMarkerFailHintAt > 1500) {
-              lastMarkerFailHintAt = now;
-              showHint(
-                'Метка найдена, но вокруг мало текстуры. Наведите камеру на более текстурированную поверхность',
-                2800
-              );
-            }
-          } else {
-            showHint(
-              'Наведите камеру на более текстурированную поверхность (стол с узором, крошки, предметы)',
-              2800
-            );
-          }
-          break;
-        case 'cv-loading':
-          showHint('Модуль трекинга ещё загружается…', 2000);
-          break;
-        case 'no-frame':
-        case 'no-video':
-          showHint('Кадр камеры ещё не готов', 1800);
-          break;
-        case 'outside':
-          break;
-        default:
-          showHint('Не удалось разместить объект', 2000);
-      }
-      return false;
-    }
-
-    // Успешно: ставим якорь и сообщаем сценарию событие placed.
-    // Что именно показать/запустить — решают правила flow.
-    lastAutoFailReason = '';
-    scene.placeAtCss(cssX, cssY, w, h);
-    emitFlow('placed', {
-      source,
-      anchor: { x: res.anchor.x, y: res.anchor.y },
-      css: { x: cssX, y: cssY },
-      points: res.points,
-    });
-
-    setStatus('Отслеживание активно', 'ok');
-    const prefix = source === 'marker' ? 'Метка найдена. ' : '';
-    showHint(
-      `${prefix}Объект размещён. Точек: ${res.points}. Медленно двигайте камерой.`,
-      3000
-    );
-    trackGoal(
-      source === 'marker'
-        ? 'object_placed_marker'
-        : source === 'auto'
-          ? 'object_placed_auto'
-          : 'object_placed'
-    );
-    console.log(
-      `Размещено (${source}) в CV`, res.anchor.x.toFixed(1), res.anchor.y.toFixed(1),
-      'точек:', res.points
-    );
-    return true;
-  }
-
-  // === Авто-размещение (placement.mode === 'auto') ===
-  function updateAutoPlacement(now) {
-    if (!cameraManager.isRunning() || tracker.placed) return;
-    if (now - lastTriggerAt < autoRetryMs) return;
-    lastTriggerAt = now;
-    if (!tracker.isCvReady() || !video.videoWidth) return;
-
-    const w = container.clientWidth;
-    const h = container.clientHeight;
-    if (!w || !h) return;
-
-    const ax = clamp01(autoPoint.x ?? 0.5);
-    const ay = clamp01(autoPoint.y ?? 0.62);
-    tryPlaceAt(w * ax, h * ay, 'auto');
-  }
-
-  function clamp01(v) {
-    const n = Number(v);
-    if (!Number.isFinite(n)) return 0.5;
-    return Math.max(0, Math.min(1, n));
-  }
-
-  // === Поиск ArUco-метки (placement.mode === 'marker') ===
-  function updateMarkerPlacement(now) {
-    if (!cameraManager.isRunning() || tracker.placed) {
-      markerHits = 0;
-      return;
-    }
-    const interval = markerCfg.scanIntervalMs ?? 120;
-    if (now - lastTriggerAt < interval) return;
-    lastTriggerAt = now;
-    if (!tracker.isCvReady() || !video.videoWidth) return;
-
-    let marker = null;
-    try {
-      marker = tracker.detectMarker(markerCfg);
-    } catch (e) {
-      console.warn('[marker] ошибка детекции:', e);
-    }
-    if (!marker) {
-      markerHits = 0;
-      return;
-    }
-
-    markerHits++;
-    const need = Math.max(1, markerCfg.confirmFrames ?? 2);
-    if (markerHits < need) return;
-    markerHits = 0;
-
-    const w = container.clientWidth;
-    const h = container.clientHeight;
-    if (!w || !h) return;
-
-    const css = cvToCss(
-      marker.center.x,
-      marker.center.y,
-      tracker.cvWidth,
-      tracker.cvHeight,
-      w,
-      h
-    );
-    console.log(
-      `[marker] найден id=${marker.id} size=${marker.size.toFixed(1)} ` +
-      `center=(${marker.center.x.toFixed(1)}, ${marker.center.y.toFixed(1)}) -> css=(${css.x.toFixed(1)}, ${css.y.toFixed(1)})`
-    );
-    // Метка — только триггер: дальше объект удерживает обычный трекер поверхности
-    tryPlaceAt(css.x, css.y, 'marker');
-  }
-
   glcanvas.addEventListener('pointerdown', (e) => {
     if (e.button !== undefined && e.button !== 0) return;
     const rect = container.getBoundingClientRect();
@@ -677,9 +478,9 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
     }
 
-    // 2. Иначе — размещение на поверхности (если разрешено в этом режиме)
-    if (!allowTapPlacement) return;
-    tryPlaceAt(cssX, cssY, 'tap');
+    // 2. Иначе — размещение на поверхности: ожидающий элемент с
+    //    placement.mode === 'tap' или общий tap-режим из конфига.
+    placementManager.handleTap(cssX, cssY);
   });
 
   // === Debug-оверлей и копирование диагностики (из Edge) ===
@@ -748,13 +549,9 @@ document.addEventListener('DOMContentLoaded', async () => {
       fpsTimer = 0;
     }
 
-    // 0. Триггеры размещения без тапа (auto / marker)
+    // 0. Триггеры размещения без тапа (общий auto/marker и placement элементов)
     const now = performance.now();
-    if (placementMode === 'auto') {
-      updateAutoPlacement(now);
-    } else if (placementMode === 'marker') {
-      updateMarkerPlacement(now);
-    }
+    placementManager.update(now);
 
     // 1. Трекинг поверхности
     tracker.processFrame();
@@ -803,7 +600,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       await setupBackgroundRenderer();
 
       tracker.reset();
-      resetPlacementTrigger();
+      placementManager.armInitial();
 
       if (shutterBtn) shutterBtn.hidden = false;
       if (cameraSwitchBtn) cameraSwitchBtn.hidden = false;
@@ -862,12 +659,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     runtime,
     scenario,
     filterManager,
-    tryPlaceAt,
+    placementManager,
+    tryPlaceAt: (cssX, cssY, source = 'tap') =>
+      placementManager.tryPlaceAt(cssX, cssY, source),
     applyObjectTap,
     applyContentAction,
-    updateAutoPlacement,
-    updateMarkerPlacement,
-    resetPlacementTrigger,
+    updateAutoPlacement: (now = performance.now()) => placementManager.update(now),
+    updateMarkerPlacement: (now = performance.now()) => placementManager.update(now),
+    resetPlacementTrigger: () => placementManager.reset(),
     get cameraFilter() { return filterManager.getActive(); },
     get overlayEffect() { return primaryOverlayEffect; },
     get models() { return models; },

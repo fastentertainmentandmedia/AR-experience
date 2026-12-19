@@ -309,6 +309,7 @@ function collectSnippet(record) {
   if (cfg.template) base.template = cfg.template;
   if (cfg.effect) base.effect = cfg.effect;
   if (cfg.preset) base.preset = cfg.preset;
+  if (cfg.placement) base.placement = cfg.placement;
 
   if (record.type === 'model' || record.type === 'image') {
     base.scale = round(num(cfg.scale, 1));

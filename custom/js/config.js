@@ -17,10 +17,11 @@ export const APP_CONFIG = {
     cvHeight: 480,
   },
 
+  /*
   placement: {
-    mode: 'tap',
+    mode: 'marker',
     allowTap: false,
-    autoPoint: { x: 0, y: 0 },
+    autoPoint: { x: 0.5, y: 0.62 },
     retryMs: 500,
     marker: {
       dictionary: 'DICT_4X4_50',
@@ -30,33 +31,65 @@ export const APP_CONFIG = {
       minSize: 24,
     },
   },
+*/
 
 
-
- content: {
-    gift: { type: 'model', path: './custom/assets/models/gift.glb' },
-    glow: {
-      type: 'effect',
-      effect: 'glow',
-      color: '#ff0000',
-      falloff: 3.2,
-      core: 0.55,
-      pulse: 0.08,
-      pulseSpeed: 2,
-      spill: 0.5,
-      spillRange: 1.2
-    }
+  content: {
+    buttons: {
+      type: 'html',
+      template: 'buttons',
+      attach: 'anchor',
+      anchorHeight: 0.45,
+      placement: { mode: 'auto', point: { x: 0.5, y: 0.62 } },
+    },
+    video: {
+      type: 'video',
+      src: './custom/assets/video/rocket.mp4',
+      attach: 'anchor',
+      placement: {
+    mode: 'marker',
+    allowTap: false,
+    autoPoint: { x: 0.5, y: 0.62 },
+    retryMs: 500,
+    marker: {
+      dictionary: 'DICT_4X4_50',
+      id: 0,
+      confirmFrames: 2,
+      scanIntervalMs: 120,
+      minSize: 24,
+    },
+  }, // видео появится на ArUco-метке
+      shader: 'chromaKeyAR',
+      keyMode: 2,
+      "offset": {
+        "x": -366,
+        "y": -238
+      },
+      anchorHeight: 0.6,
+      smooth: 0.38,
+      width: 275,
+      height: 237,
+      scale: 2.92,
+      width: 320,
+      height: 295,
+      radius: 16,
+      muted: true,
+      loop: true,
+      autoplay: true,
+      controls: false,
+      visible: false,
+      tap: false,
+    },
   },
   flow: {
-    placed: [
-      {
-        show: ['gift', 'glow']
-      }
-    ]
+    placed: [{ show: 'buttons' }],
+    'select:buttons': [
+      { when: { value: '1' }, do: [{ show: 'video' }] },
+    ],
   },
   actions: {},
   shadow: { enabled: false, size: 0.8 },
-  debugTools: false,
+  debugTools: true,
   positionDebug: true
 };
 

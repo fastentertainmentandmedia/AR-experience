@@ -238,6 +238,7 @@ export class FlowRuntime {
       for (const record of this.items.values()) {
         if (!record.visible) continue;
         record.visible = false;
+        this.services?.placement?.onHide?.(record);
         try {
           await record.adapter.hide?.(ctx);
         } catch (err) {
@@ -594,13 +595,29 @@ export class FlowRuntime {
 
     record.visible = true;
     this._syncOverlay();
+
+    // Элемент с собственным placement: если его якорь ещё не готов,
+    // менеджер размещения откладывает фактический show до появления якоря.
+    const placement = this.services?.placement;
+    if (placement && typeof placement.onBeforeShow === 'function') {
+      const deferred = placement.onBeforeShow(record, ctx, () => {
+        if (!record.visible) return;
+        this._applyShow(record, ctx);
+      });
+      if (deferred) return true;
+    }
+
+    return this._applyShow(record, ctx);
+  }
+
+  async _applyShow(record, ctx) {
     try {
       await record.adapter.show?.(ctx);
       return true;
     } catch (err) {
       record.visible = false;
       this._syncOverlay();
-      console.error(`[flow] не удалось показать "${id}":`, err);
+      console.error(`[flow] не удалось показать "${record.id}":`, err);
       return false;
     }
   }
@@ -614,6 +631,7 @@ export class FlowRuntime {
     if (!record.visible) return true;
 
     record.visible = false;
+    this.services?.placement?.onHide?.(record);
     try {
       await record.adapter.hide?.(ctx);
     } catch (err) {

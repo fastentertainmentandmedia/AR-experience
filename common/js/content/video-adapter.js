@@ -191,6 +191,7 @@ export async function createVideoAdapter({
     scene,
     defaultAttach: 'screen',
     defaultAnchorHeight: 0.45,
+    anchorId: item.placement ? item.id : null,
   });
 
   // Переприменить размеры/масштаб/поворот из cfg (вызывает панель position-debug).
