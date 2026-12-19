@@ -33,23 +33,18 @@ export const APP_CONFIG = {
 
 
 
-  content: {
-    gift: {
-      type: 'model',
-      path: './custom/assets/models/gift.glb',
-      scale: 0.5,
-      animation: 'giftBox'
-    },
+ content: {
+    gift: { type: 'model', path: './custom/assets/models/gift.glb' },
     glow: {
       type: 'effect',
       effect: 'glow',
-      color: '#FF0000',
-      intensity: 3,
-      size: 4,
-      falloff: 10,
-      core: 0.1,
-      pulse: 0,
-      pulseSpeed: 0
+      color: '#ff0000',
+      falloff: 3.2,
+      core: 0.55,
+      pulse: 0.08,
+      pulseSpeed: 2,
+      spill: 0.5,
+      spillRange: 1.2
     }
   },
   flow: {
@@ -62,6 +57,6 @@ export const APP_CONFIG = {
   actions: {},
   shadow: { enabled: false, size: 0.8 },
   debugTools: false,
-  positionDebug: false
+  positionDebug: true
 };
 

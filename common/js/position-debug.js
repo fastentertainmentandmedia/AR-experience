@@ -284,6 +284,8 @@ function buildEffectFolder(folder, record, { onCopy, runtime }) {
   bindUniform('core', 'uCore', 0, 1, 0.01);
   bindUniform('pulse', 'uPulse', 0, 1, 0.01);
   bindUniform('pulseSpeed', 'uPulseSpeed', 0, 10, 0.1);
+  bindUniform('spill', 'uSpill', 0, 3, 0.01);
+  bindUniform('spillRange', 'uSpillRange', 0.2, 5, 0.05);
 
   const visible = {
     get value() { return mesh.visible; },
@@ -342,7 +344,7 @@ function collectSnippet(record) {
     const mesh = record.adapter.mesh;
     if (mesh) {
       if (cfg.color) base.color = cfg.color;
-      for (const key of ['intensity', 'falloff', 'core', 'pulse', 'pulseSpeed']) {
+      for (const key of ['intensity', 'falloff', 'core', 'pulse', 'pulseSpeed', 'spill', 'spillRange']) {
         if (cfg[key] !== undefined) base[key] = round(cfg[key]);
       }
       const off = { x: round(num(cfg.offset?.x)), y: round(num(cfg.offset?.y, 0.02)), z: round(num(cfg.offset?.z)) };
