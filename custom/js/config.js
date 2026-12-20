@@ -1,113 +1,79 @@
 export const APP_CONFIG = {
-  name: 'WebAR Витрина',
+  name: 'WebAR-сцена',
   skipIntro: false,
   intro: {
-    title: 'WebAR Витрина',
-    text: 'Наведите камеру на поверхность и коснитесь её, чтобы разместить объект.',
-    autoText: 'Наведите камеру на текстурированную поверхность — объект появится автоматически.',
-    markerText: 'Наведите камеру на ArUco-метку — объект появится автоматически.',
+    title: 'Наведите камеру на метку',
+    text: 'Наведите камеру на метку',
+    autoText: 'Наведите камеру на метку',
+    markerText: 'Наведите камеру на метку',
     button: 'ОК'
   },
   camera: { facingMode: 'environment', cvWidth: 640, cvHeight: 480 },
-  placement: {
-    mode: 'marker',
-    allowTap: false,
-    autoPoint: { x: 0.5, y: 0.62 },
-    retryMs: 500,
-    marker: {
-      dictionary: 'DICT_4X4_50',
-      id: 0,
-      confirmFrames: 2,
-      scanIntervalMs: 120,
-      minSize: 24
+  content: {
+    pine: {
+      type: 'model',
+      path: './custom/assets/models/pine.glb',
+      scale: 0.13,
+      offset: { x: 0, y: 0.04, z: 0 },
+      zOrder: 20,
+      visible: false,
+      placement: { mode: 'marker' }
+    },
+    glow: {
+      type: 'effect',
+      effect: 'glow',
+      color: '#18af36',
+      intensity: 1.6,
+      size: 1.1,
+      falloff: 3.8,
+      core: 0.66,
+      pulse: 0.08,
+      pulseSpeed: 2,
+      spill: 0.32,
+      spillRange: 0.3,
+      offset: { x: 0, y: 0.02, z: 0 },
+      zOrder: 21,
+      visible: false,
+      placement: { mode: 'marker' }
+    },
+    info: {
+      type: 'html',
+      template: 'gift-info',
+      data: {
+        title: 'Подарок',
+        text: 'Вы нашли подарок!',
+        actions: [{ label: 'Закрыть', event: 'dismiss' }]
+      },
+      attach: 'anchor',
+      anchorHeight: 0.45,
+      offset: { x: 0, y: -10 },
+      zOrder: 5,
+      visible: false,
+      placement: { mode: 'auto', point: { x: 0.5, y: 0.62 } }
+    },
+    gift: {
+      type: 'model',
+      path: './custom/assets/models/gift.glb',
+      scale: 0.24,
+      animation: 'giftBox',
+      offset: { x: 0.32, y: -0.56, z: 0 },
+      zOrder: 20,
+      visible: false,
+      placement: { mode: 'marker' }
     }
   },
-  content: {
-    buttons: {
-      type: 'html',
-      template: 'buttons',
-      attach: 'screen',
-      at: { x: 0.225, y: 0.135 }
-    },
-    waves: {
-    "type": "video",
-    "src": "./custom/assets/video/waves.mp4",
-    "attach": "anchor",
-    loop:true,
-    "offset": {
-      "x": -267,
-      "y": 39
-    },
-    "width": 562,
-    "height": 505,
-    "scale": 1.79,
-    "rotation": {
-      "x": -0.21,
-      "y": 0,
-      "z": 0
-    },
-    "perspective": {
-      "x": 68,
-      "y": 0
-    },
-    "opacity": 0.45,
-    "feather": 42,
-    "zOrder": -16
-  },
-
-  logo: {
-    "type": "image",
-    "path": "./custom/assets/images/logo.png",
-    "scale": 1,
-    "rotation": {
-      "x": 0,
-      "y": -0.11,
-      "z": 0
-    },
-    "offset": {
-      "x": 0.05,
-      "y": 0.2,
-      "z": 0
-    },
-    "perspective": {
-      "x": 83,
-      "y": 0
-    },
-    "opacity": 0.59,
-    "feather": 22,
-    "zOrder": 12
-  },
-
-    glow: {
-    "type": "effect",
-    "effect": "glow",
-    "color": "#ff6b6b",
-    "intensity": 1.25,
-    "falloff": 1,
-    "core": 1,
-    "pulse": 0,
-    "pulseSpeed": 0,
-    "spill": 0.34,
-    "spillRange": 0.35,
-    "offset": {
-      "x": -0.01,
-      "y": 0.04,
-      "z": 0.04
-    },
-    "size": 2.45,
-    "zOrder": -13
-  }
-  },
   flow: {
-    placed: [
-      {
-        show: ['logo', 'glow', 'waves']
-      },
+    start: [{ show: ['pine', 'glow'] }],
+    'tap:pine': [{ show: 'gift' }],
+    'tap:gift': [
+      { animate: ['gift', 'jump-spin'] },
+      { show: 'info' }
     ],
-    start: [{ show: 'buttons' }]
+    'finish:gift': [{ hide: 'gift' }],
+    'dismiss:info': [{ hide: 'info' }]
   },
   actions: {},
   shadow: { enabled: false, size: 0.8 },
   debugTools: false,
-  positionDebug: true
+  positionDebug: false
 };
