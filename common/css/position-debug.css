@@ -18,6 +18,21 @@
   font-size: 12px;
 }
 
+/* Заголовок — ручка перетаскивания панели по экрану. */
+.position-debug-panel > .title {
+  cursor: move;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.position-debug-panel.dragging > .title {
+  cursor: grabbing;
+}
+.position-debug-panel.dragging {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
 .position-debug-panel .lil-gui {
   --font-size: 12px;
 }

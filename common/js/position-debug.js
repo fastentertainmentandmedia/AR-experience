@@ -14,6 +14,7 @@
 // ============================================================
 
 const TITLE = 'position-debug';
+const PANEL_POS_KEY = 'position-debug:panel';
 
 function num(value, fallback = 0) {
   const n = Number(value);
@@ -472,6 +473,118 @@ function collectSnippet(record) {
   return `${record.id}: ${JSON.stringify(base, null, 2).replace(/\n/g, '\n  ')}`;
 }
 
+// === Перетаскивание панели ===================================
+
+// Панель двигается за заголовок (pointer events — мышь и тач).
+// Позиция запоминается в localStorage и восстанавливается при следующем запуске.
+function makePanelDraggable(gui) {
+  const el = gui.domElement;
+  const handle = el.querySelector(':scope > .title');
+  if (!handle) return;
+
+  const setPosition = (left, top) => {
+    const rect = el.getBoundingClientRect();
+    const maxLeft = Math.max(0, window.innerWidth - rect.width);
+    const maxTop = Math.max(0, window.innerHeight - rect.height);
+    el.style.left = `${Math.min(maxLeft, Math.max(0, left))}px`;
+    el.style.top = `${Math.min(maxTop, Math.max(0, top))}px`;
+    el.style.right = 'auto';
+    el.style.bottom = 'auto';
+  };
+
+  // Восстановление позиции с прошлого раза (если панель видима).
+  try {
+    const saved = JSON.parse(localStorage.getItem(PANEL_POS_KEY) || 'null');
+    if (saved && Number.isFinite(saved.left) && Number.isFinite(saved.top)) {
+      setPosition(saved.left, saved.top);
+    }
+  } catch {
+    // localStorage может быть недоступен (приватный режим) — не критично.
+  }
+
+  let drag = null;
+  let suppressClick = false;
+
+  handle.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const rect = el.getBoundingClientRect();
+    drag = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      left: rect.left,
+      top: rect.top,
+      moved: false,
+    };
+    try {
+      handle.setPointerCapture(e.pointerId);
+    } catch {
+      // синтетические события/старые браузеры — обойдёмся без capture.
+    }
+    el.classList.add('dragging');
+    e.preventDefault();
+  });
+
+  handle.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    const dx = e.clientX - drag.startX;
+    const dy = e.clientY - drag.startY;
+    if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+    drag.moved = true;
+    suppressClick = true;
+    setPosition(drag.left + dx, drag.top + dy);
+    e.preventDefault();
+  });
+
+  const finishDrag = (e) => {
+    if (!drag || (e.pointerId !== undefined && e.pointerId !== drag.pointerId)) return;
+    if (drag.moved) {
+      try {
+        const rect = el.getBoundingClientRect();
+        localStorage.setItem(
+          PANEL_POS_KEY,
+          JSON.stringify({ left: Math.round(rect.left), top: Math.round(rect.top) })
+        );
+      } catch {
+        // не сохранилось — панель всё равно уже перемещена.
+      }
+    }
+    drag = null;
+    el.classList.remove('dragging');
+    try {
+      handle.releasePointerCapture(e.pointerId);
+    } catch {
+      // см. выше.
+    }
+    // Клик после перетаскивания не должен сворачивать панель.
+    setTimeout(() => {
+      suppressClick = false;
+    }, 0);
+  };
+
+  handle.addEventListener('pointerup', finishDrag);
+  handle.addEventListener('pointercancel', finishDrag);
+
+  // Capture-фаза на корне: гасим click раньше обработчика заголовка lil-gui.
+  el.addEventListener(
+    'click',
+    (e) => {
+      if (!suppressClick) return;
+      suppressClick = false;
+      e.stopPropagation();
+      e.preventDefault();
+    },
+    true
+  );
+
+  window.addEventListener('resize', () => {
+    if (el.style.display === 'none') return;
+    if (!el.style.left && !el.style.top) return;
+    const rect = el.getBoundingClientRect();
+    setPosition(rect.left, rect.top);
+  });
+}
+
 // === Инициализация ===========================================
 
 export async function initPositionDebug({ runtime } = {}) {
@@ -491,6 +604,7 @@ export async function initPositionDebug({ runtime } = {}) {
 
   const gui = new GUI({ title: TITLE, width: 320 });
   gui.domElement.classList.add('position-debug-panel');
+  makePanelDraggable(gui);
 
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'h' && e.key !== 'H') return;
