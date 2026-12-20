@@ -90,9 +90,10 @@ waitFor(
       };
       gui.addColor(colorProxy, 'value').name('FX Color');
 
+      const fxHolder = fx.group || fx.mesh;
       const fxPos = {
-        get y() { return fx.mesh.position.y; },
-        set y(v) { fx.mesh.position.y = v; },
+        get y() { return fxHolder.position.y; },
+        set y(v) { fxHolder.position.y = v; },
       };
       gui.add(fxPos, 'y', 0, 0.2, 0.002).name('FX Height');
     }

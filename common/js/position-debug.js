@@ -369,14 +369,16 @@ function buildEffectFolder(folder, record, { onCopy, runtime }) {
   const mesh = adapter.mesh;
   if (!mesh) return;
   const cfg = adapter.config;
+  // Смещение/перспектива живут на группе-держателе, поворот — на плоскости.
+  const holder = adapter.group || mesh;
 
   const offset = {
-    get x() { return num(mesh.position.x); },
-    set x(v) { mesh.position.x = v; cfg.offset = { ...(cfg.offset || {}), x: v }; },
-    get y() { return num(mesh.position.y, 0.02); },
-    set y(v) { mesh.position.y = v; cfg.offset = { ...(cfg.offset || {}), y: v }; },
-    get z() { return num(mesh.position.z); },
-    set z(v) { mesh.position.z = v; cfg.offset = { ...(cfg.offset || {}), z: v }; },
+    get x() { return num(holder.position.x); },
+    set x(v) { holder.position.x = v; cfg.offset = { ...(cfg.offset || {}), x: v }; },
+    get y() { return num(holder.position.y, 0.02); },
+    set y(v) { holder.position.y = v; cfg.offset = { ...(cfg.offset || {}), y: v }; },
+    get z() { return num(holder.position.z); },
+    set z(v) { holder.position.z = v; cfg.offset = { ...(cfg.offset || {}), z: v }; },
   };
   folder.add(offset, 'x', -3, 3, 0.01).name('offset x');
   folder.add(offset, 'y', -3, 3, 0.01).name('offset y');
@@ -389,6 +391,16 @@ function buildEffectFolder(folder, record, { onCopy, runtime }) {
   };
   folder.add(rotation, 'value', -Math.PI, Math.PI, 0.01).name('rotation');
 
+  // Перспектива — доп. 3D-наклон группы в градусах (cfg.perspective), как у image/model.
+  const perspective = {
+    get x() { return perspectiveOf(cfg).x; },
+    set x(v) { const p = perspectiveOf(cfg); setPerspective(cfg, v, p.y); adapter.applyTransform?.(); },
+    get y() { return perspectiveOf(cfg).y; },
+    set y(v) { const p = perspectiveOf(cfg); setPerspective(cfg, p.x, v); adapter.applyTransform?.(); },
+  };
+  folder.add(perspective, 'x', -180, 180, 1).name('perspective x°');
+  folder.add(perspective, 'y', -180, 180, 1).name('perspective y°');
+
   const size = {
     get value() { return num(mesh.geometry?.parameters?.width, 1); },
     set value(v) {
@@ -398,6 +410,19 @@ function buildEffectFolder(folder, record, { onCopy, runtime }) {
     },
   };
   folder.add(size, 'value', 0.1, 6, 0.05).name('size');
+
+  // Прозрачность и радиальная растушёвка эффекта (общие для всех overlay-модулей).
+  const opacity = {
+    get value() { return opacityOf(cfg); },
+    set value(v) { const n = setOpacity(cfg, v); adapter.setOpacity?.(n); },
+  };
+  folder.add(opacity, 'value', 0, 1, 0.01).name('opacity');
+
+  const feather = {
+    get value() { return featherOf(cfg); },
+    set value(v) { const n = setFeather(cfg, v); adapter.setFeather?.(n); },
+  };
+  folder.add(feather, 'value', 0, 50, 1).name('feather %');
 
   // Параметры uniform-ов эффекта: цвет и числовые настройки (например, glow).
   const uniforms = adapter.effect?.material?.uniforms || {};
@@ -509,6 +534,10 @@ function collectSnippet(record) {
       base.offset = cleanObject(off);
       if (cfg.rotation) base.rotation = round(cfg.rotation);
       if (cfg.size !== undefined) base.size = round(cfg.size);
+      const persp = perspectiveOf(cfg);
+      if (persp.x || persp.y) base.perspective = { x: round(persp.x), y: round(persp.y) };
+      if (cfg.opacity !== undefined) base.opacity = round(cfg.opacity, 2);
+      if (cfg.feather !== undefined) base.feather = round(cfg.feather, 1);
       if (zOrderOf(cfg)) base.zOrder = zOrderOf(cfg);
     }
   }

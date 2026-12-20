@@ -78,6 +78,56 @@ const FALLBACK_FRAGMENT = /* glsl */`
   }
 `;
 
+// --- Обёртка кастомных шейдеров эффектов: общие opacity и feather --------
+// Модуль эффекта пишет gl_FragColor сам; переименовываем его main() в
+// arEffectMain() и добавляем свой main(), который домножает альфу на
+// uOpacity (прозрачность) и, если шейдер использует vUv, применяет
+// радиальную маску uFeather (растушёвка к краям плоскости).
+const DEG_TO_RAD = Math.PI / 180;
+
+function numOr(value, fallback = 0) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function wrapEffectFragment(src) {
+  if (typeof src !== 'string' || !/\bvoid\s+main\s*\(/.test(src)) return src;
+  const hasUv = /\bvarying\s+vec2\s+vUv\b/.test(src);
+  return [
+    'uniform float uOpacity;',
+    hasUv ? 'uniform float uFeather;' : '',
+    src.replace(/\bvoid\s+main\s*\(/, 'void arEffectMain('),
+    'void main() {',
+    '  arEffectMain();',
+    '  float arAlpha = gl_FragColor.a * uOpacity;',
+    hasUv
+      ? '  if (uFeather > 0.0001) {\n' +
+        '    float arR = length((vUv - 0.5) * 2.0);\n' +
+        '    arAlpha *= 1.0 - smoothstep(1.0 - uFeather, 1.0, arR);\n' +
+        '  }'
+      : '',
+    '  if (arAlpha <= 0.001) discard;',
+    '  gl_FragColor.a = arAlpha;',
+    '}',
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
+// Полноэкранный слой гасим только по uOpacity (feather к плоскости не относится).
+function wrapScreenFragment(src) {
+  if (typeof src !== 'string' || !/\bvoid\s+main\s*\(/.test(src)) return src;
+  return [
+    'uniform float uOpacity;',
+    src.replace(/\bvoid\s+main\s*\(/, 'void arEffectMain('),
+    'void main() {',
+    '  arEffectMain();',
+    '  gl_FragColor.a *= uOpacity;',
+    '  if (gl_FragColor.a <= 0.001) discard;',
+    '}',
+  ].join('\n');
+}
+
 export function createOverlayEffect({
   parent,            // anchorRoot — к чему прикрепить плоскость
   effectModule,      // модуль из custom/assets/overlays/*.js
@@ -85,9 +135,13 @@ export function createOverlayEffect({
   planeSize: planeSizeOverride = null,
   horizontal = true, // плоскость лежит на поверхности (XZ), как стол
 }) {
-  const fragmentShader = effectModule?.FRAGMENT_SHADER || FALLBACK_FRAGMENT;
+  const rawFragmentShader = effectModule?.FRAGMENT_SHADER || FALLBACK_FRAGMENT;
   const vertexShader = effectModule?.VERTEX_SHADER || DEFAULT_VERTEX_SHADER;
-  const screenFragmentShader = effectModule?.SCREEN_FRAGMENT_SHADER || null;
+  const rawScreenFragmentShader = effectModule?.SCREEN_FRAGMENT_SHADER || null;
+  const fragmentShader = wrapEffectFragment(rawFragmentShader);
+  const screenFragmentShader = rawScreenFragmentShader
+    ? wrapScreenFragment(rawScreenFragmentShader)
+    : null;
   const planeSize = planeSizeOverride ?? effectModule?.PLANE_SIZE ?? 1.0;
 
   const defaults = effectModule?.DEFAULTS || {};
@@ -102,6 +156,8 @@ export function createOverlayEffect({
     uProgress:  { value: startVisible ? 1 : 0 }, // 0..1, плавное включение
     uColor:     { value: new THREE.Color(defaultColor) },
     uIntensity: { value: defaultIntensity },
+    uOpacity:   { value: 1 },  // прозрачность эффекта целиком (0..1)
+    uFeather:   { value: 0 },  // радиальная растушёвка к краям плоскости (0..0.5)
   };
   const extraUniformDefs = Object.entries(effectModule?.UNIFORMS || {})
     .filter(([name]) => !(name in baseUniforms));
@@ -123,10 +179,15 @@ export function createOverlayEffect({
 
   const geometry = new THREE.PlaneGeometry(planeSize, planeSize);
   const mesh = new THREE.Mesh(geometry, material);
+  // Группа-держатель: неё ложатся offset/rotation/perspective, чтобы
+  // перспектива наклоняла плоскость так же, как у image/model. Сам mesh
+  // внутри всегда горизонтален (rotation.x = -PI/2).
+  const group = new THREE.Group();
   mesh.rotation.x = horizontal ? -Math.PI / 2 : 0; // горизонтально, как стол
   mesh.renderOrder = renderOrder;
   mesh.visible = startVisible;
-  parent.add(mesh);
+  group.add(mesh);
+  parent.add(group);
 
   // Полноэкранный аддитивный слой (если модуль его экспортирует).
   let screenMesh = null;
@@ -163,6 +224,7 @@ export function createOverlayEffect({
 
   return {
     mesh,
+    group,
     material,
     screenMesh,
     screenMaterial,
@@ -175,6 +237,15 @@ export function createOverlayEffect({
       if (intensity !== null) {
         material.uniforms.uIntensity.value = intensity;
       }
+      // Прозрачность (0..1) и радиальная растушёвка (0..50%) — общие для всех эффектов.
+      const opacity = numericConfigValue(cfg.opacity);
+      if (opacity !== null) {
+        material.uniforms.uOpacity.value = Math.min(1, Math.max(0, opacity));
+      }
+      const feather = numericConfigValue(cfg.feather);
+      if (feather !== null) {
+        material.uniforms.uFeather.value = Math.min(50, Math.max(0, feather)) / 100;
+      }
       for (const [name] of extraUniformDefs) {
         const value = numericConfigValue(cfg[uniformToConfigKey(name)]);
         if (value !== null) {
@@ -182,6 +253,22 @@ export function createOverlayEffect({
         }
       }
       updateScreenVisibility();
+    },
+    // Перспектива: доп. 3D-наклон плоскости в градусах (cfg.perspective:
+    // число или { x, y }), семантика как у image/video. Наклоняется группа.
+    applyPerspective(persp = null) {
+      let x = 0;
+      let y = 0;
+      if (persp !== undefined && persp !== null && persp !== '') {
+        if (typeof persp === 'object') {
+          x = numOr(persp.x, 0);
+          y = numOr(persp.y, 0);
+        } else {
+          x = numOr(persp, 0);
+        }
+      }
+      group.rotation.x = x * DEG_TO_RAD;
+      group.rotation.y = y * DEG_TO_RAD;
     },
     activate() {
       active = true;
@@ -212,7 +299,7 @@ export function createOverlayEffect({
         screenGeometry.dispose();
         screenMaterial.dispose();
       }
-      parent.remove(mesh);
+      parent.remove(group);
       geometry.dispose();
       material.dispose();
     },

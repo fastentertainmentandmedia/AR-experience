@@ -33,13 +33,16 @@ export async function createEffectAdapter({ item, scene }) {
 
   effect.applyConfig(cfg);
 
-  const off = cfg.offset || {};
-  effect.mesh.position.set(
-    off.x ?? 0,
-    off.y ?? 0.02,
-    off.z ?? 0
-  );
-  effect.mesh.rotation.set(-Math.PI / 2, 0, cfg.rotation ?? 0);
+  // Смещение и перспектива — на группу (чтобы наклон не сбивал настил
+  // плоскости); поворот вокруг нормали — на сам горизонтальный mesh.
+  const group = effect.group;
+  function applyTransform() {
+    const off = cfg.offset || {};
+    group.position.set(off.x ?? 0, off.y ?? 0.02, off.z ?? 0);
+    effect.mesh.rotation.set(-Math.PI / 2, 0, cfg.rotation ?? 0);
+    effect.applyPerspective(cfg.perspective);
+  }
+  applyTransform();
 
   // Слой эффекта: zOrder надстраивается над базовым RENDER_ORDER модуля,
   // чтобы при одинаковом слое сохранялся текущий порядок (glow поверх картинок).
@@ -60,7 +63,25 @@ export async function createEffectAdapter({ item, scene }) {
     inOverlay: false,
     effect,
     mesh: effect.mesh,
+    group,
     applyLayer,
+    applyTransform,
+    applyBox() {
+      effect.applyConfig(cfg);
+      applyTransform();
+      applyLayer();
+    },
+
+    setOpacity(value) {
+      effect.material.uniforms.uOpacity.value = Math.min(1, Math.max(0, Number(value) || 0));
+      if (effect.screenMaterial) {
+        effect.screenMaterial.uniforms.uOpacity.value = effect.material.uniforms.uOpacity.value;
+      }
+    },
+
+    setFeather(value) {
+      effect.material.uniforms.uFeather.value = Math.min(50, Math.max(0, Number(value) || 0)) / 100;
+    },
 
     show() {
       effect.activate();
