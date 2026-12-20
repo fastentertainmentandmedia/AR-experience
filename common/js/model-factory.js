@@ -41,6 +41,59 @@ function readImageOpacity(cfg) {
   return Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 1;
 }
 
+// Растушёвка краёв изображения, % от размера (0..50).
+function readImageFeather(cfg) {
+  const raw = cfg.feather;
+  if (raw === undefined || raw === null || raw === '') return 0;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.min(50, n);
+}
+
+// Мягкие края плоскости: маска по UV, вживлённая в шейдер материала.
+// Используем собственный varying (vFeatherUv), чтобы не зависеть от
+// USE_UV-веток three: атрибут uv есть у PlaneGeometry всегда.
+function applyImageFeather(material, pct) {
+  const frac = Math.min(50, Math.max(0, Number(pct) || 0)) / 100;
+
+  if (frac <= 0) {
+    material.onBeforeCompile = () => {};
+    material.customProgramCacheKey = () => 'image-feather-0';
+    material.needsUpdate = true;
+    return;
+  }
+
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uFeather = { value: frac };
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nvarying vec2 vFeatherUv;'
+      )
+      .replace(
+        '#include <uv_vertex>',
+        '#include <uv_vertex>\n\tvFeatherUv = uv;'
+      );
+    // smoothstep: 0 у самого края, 1 внутри. Опорная ширина — uFeather.
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nvarying vec2 vFeatherUv;\nuniform float uFeather;'
+      )
+      .replace(
+        '#include <map_fragment>',
+        '#include <map_fragment>\n' +
+          '\t{\n' +
+          '\t\tfloat fw = clamp(uFeather, 0.0, 0.5);\n' +
+          '\t\tfloat edge = min(min(vFeatherUv.x, 1.0 - vFeatherUv.x), min(vFeatherUv.y, 1.0 - vFeatherUv.y));\n' +
+          '\t\tdiffuseColor.a *= smoothstep(0.0, fw, edge);\n' +
+          '\t}'
+      );
+  };
+  material.customProgramCacheKey = () => 'image-feather-' + frac.toFixed(4);
+  material.needsUpdate = true;
+}
+
 function findGltfClip(animations, name) {
   if (!name) return null;
   return animations.find((clip) => clip.name === name) || null;
@@ -160,6 +213,7 @@ export async function loadModels(config) {
           depthTest: true,
           depthWrite: false,
         });
+        applyImageFeather(mat, readImageFeather(cfg));
         const mesh = new THREE.Mesh(geo, mat);
         imageMesh = mesh;
         // Плоскость лежит на поверхности (XZ), как «наклейка» на столе
@@ -272,6 +326,13 @@ export async function loadModels(config) {
         if (!Number.isFinite(n)) return false;
         imageMesh.material.opacity = Math.min(1, Math.max(0, n));
         imageMesh.material.needsUpdate = true;
+        return true;
+      },
+
+      /** Растушёвка краёв картинки, % (панель position-debug). */
+      setFeather(value) {
+        if (!imageMesh) return false;
+        applyImageFeather(imageMesh.material, value);
         return true;
       },
 

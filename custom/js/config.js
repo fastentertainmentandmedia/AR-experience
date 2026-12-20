@@ -44,20 +44,7 @@ export const APP_CONFIG = {
       feather: 15,
   },
 
-  gojira: {
-      type: 'video',
-      src: './custom/assets/video/gojira.mp4',
-      attach: 'anchor',
-      loop: true,
-      shader: 'chromaKeyAR',
-      keyMode: 2,
-      "offset": {
-        "x": -68,
-        "y": -68
-      },
-      "scale": 0.51,
-      //feather: 15,
-  },
+  logo: { type: 'image', path: './custom/assets/images/logo.png' },
 
     glow: {
     "type": "effect",
@@ -81,7 +68,7 @@ export const APP_CONFIG = {
   flow: {
     placed: [
       {
-        show: ['gojira', 'glow', 'waves']
+        show: ['logo', 'glow', 'waves']
       },
     ],
     start: [{ show: 'buttons' }]

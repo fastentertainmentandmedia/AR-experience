@@ -64,7 +64,7 @@ function setOpacity(cfg, value) {
   return n;
 }
 
-// feather: растушёвка краёв видео в процентах (0..50).
+// feather: растушёвка краёв видео/изображения в процентах (0..50).
 function featherOf(cfg) {
   const raw = cfg?.feather;
   if (raw === undefined || raw === null || raw === '') return 0;
@@ -191,6 +191,15 @@ function buildModelFolder(folder, record, { onCopy, runtime }) {
       },
     };
     folder.add(opacity, 'value', 0, 1, 0.01).name('opacity');
+
+    const feather = {
+      get value() { return featherOf(cfg); },
+      set value(v) {
+        const n = setFeather(cfg, v);
+        inst.setFeather?.(n);
+      },
+    };
+    folder.add(feather, 'value', 0, 50, 1).name('feather %');
   }
 
   const visible = {
@@ -418,6 +427,7 @@ function collectSnippet(record) {
     if (persp.x || persp.y) base.perspective = { x: round(persp.x), y: round(persp.y) };
     if (record.type === 'image' && cfg.size !== undefined) base.size = round(cfg.size);
     if (record.type === 'image' && cfg.opacity !== undefined) base.opacity = round(cfg.opacity, 2);
+    if (record.type === 'image' && cfg.feather !== undefined) base.feather = round(cfg.feather, 1);
     if (cfg.animation) base.animation = cfg.animation;
     if (cfg.autoplay === false) base.autoplay = false;
   } else if (record.type === 'video') {
