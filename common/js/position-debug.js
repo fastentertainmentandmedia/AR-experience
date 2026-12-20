@@ -79,6 +79,22 @@ function setFeather(cfg, value) {
   return n;
 }
 
+// zOrder: слой объекта (целое, больше — выше; 0/нет — прежний порядок).
+function zOrderOf(cfg) {
+  const raw = cfg?.zOrder;
+  if (raw === undefined || raw === null || raw === '') return 0;
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return 0;
+  return Math.round(n);
+}
+
+function setZOrder(cfg, value) {
+  const n = Math.round(num(value));
+  if (n === 0) delete cfg.zOrder;
+  else cfg.zOrder = n;
+  return n;
+}
+
 function copyText(text) {
   if (navigator.clipboard?.writeText) {
     return navigator.clipboard.writeText(text).then(
@@ -203,6 +219,15 @@ function buildModelFolder(folder, record, { onCopy, runtime }) {
     folder.add(feather, 'value', 0, 50, 1).name('feather %');
   }
 
+  const zOrder = {
+    get value() { return zOrderOf(cfg); },
+    set value(v) {
+      const n = setZOrder(cfg, v);
+      inst.setZOrder?.(n);
+    },
+  };
+  folder.add(zOrder, 'value', -20, 20, 1).name('zOrder (слой)');
+
   const visible = {
     get value() { return model.visible; },
     set value(v) {
@@ -320,6 +345,13 @@ function buildDomFolder(folder, record, { onCopy, runtime }) {
     folder.add(feather, 'value', 0, 50, 1).name('feather %');
   }
 
+  // Слой DOM-элемента в оверлее (zOrder → z-index).
+  const zOrder = {
+    get value() { return zOrderOf(cfg); },
+    set value(v) { setZOrder(cfg, v); adapter.applyLayer?.(); },
+  };
+  folder.add(zOrder, 'value', -20, 20, 1).name('zOrder (слой)');
+
   const visible = {
     get value() { return !adapter.element?.hidden; },
     set value(v) {
@@ -394,6 +426,13 @@ function buildEffectFolder(folder, record, { onCopy, runtime }) {
   bindUniform('spill', 'uSpill', 0, 3, 0.01);
   bindUniform('spillRange', 'uSpillRange', 0.2, 5, 0.05);
 
+  // Слой эффекта (zOrder → renderOrder, над базовым порядком модуля).
+  const zOrder = {
+    get value() { return zOrderOf(cfg); },
+    set value(v) { setZOrder(cfg, v); adapter.applyLayer?.(); },
+  };
+  folder.add(zOrder, 'value', -20, 20, 1).name('zOrder (слой)');
+
   const visible = {
     get value() { return mesh.visible; },
     set value(v) {
@@ -429,6 +468,7 @@ function collectSnippet(record) {
     if (record.type === 'image' && cfg.size !== undefined) base.size = round(cfg.size);
     if (record.type === 'image' && cfg.opacity !== undefined) base.opacity = round(cfg.opacity, 2);
     if (record.type === 'image' && cfg.feather !== undefined) base.feather = round(cfg.feather, 1);
+    if (zOrderOf(cfg)) base.zOrder = zOrderOf(cfg);
     if (cfg.animation) base.animation = cfg.animation;
     if (cfg.autoplay === false) base.autoplay = false;
   } else if (record.type === 'video') {
@@ -446,6 +486,7 @@ function collectSnippet(record) {
     if (persp.x || persp.y) base.perspective = { x: round(persp.x), y: round(persp.y) };
     if (cfg.opacity !== undefined) base.opacity = round(cfg.opacity, 2);
     if (cfg.feather !== undefined) base.feather = round(cfg.feather, 1);
+    if (zOrderOf(cfg)) base.zOrder = zOrderOf(cfg);
   } else if (record.type === 'html') {
     if (cfg.attach) base.attach = cfg.attach;
     if (cfg.at) base.at = { x: round(cfg.at.x, 3), y: round(cfg.at.y, 3) };
@@ -456,6 +497,7 @@ function collectSnippet(record) {
     if (cfg.fixedPoint) base.fixedPoint = { x: round(cfg.fixedPoint.x, 3), y: round(cfg.fixedPoint.y, 3) };
     if (cfg.data) base.data = cfg.data;
     if (cfg.isolate !== undefined) base.isolate = cfg.isolate;
+    if (zOrderOf(cfg)) base.zOrder = zOrderOf(cfg);
   } else if (record.type === 'effect') {
     const mesh = record.adapter.mesh;
     if (mesh) {
@@ -467,6 +509,7 @@ function collectSnippet(record) {
       base.offset = cleanObject(off);
       if (cfg.rotation) base.rotation = round(cfg.rotation);
       if (cfg.size !== undefined) base.size = round(cfg.size);
+      if (zOrderOf(cfg)) base.zOrder = zOrderOf(cfg);
     }
   }
 

@@ -8,6 +8,7 @@
 
 import * as THREE from 'three';
 import { createModelAnimation } from './model-animation.js';
+import { applyObjectLayer, readZOrder } from './layer-order.js';
 
 function normalizeModelsConfig(config) {
   if (Array.isArray(config.models)) return config.models;
@@ -233,6 +234,9 @@ export async function loadModels(config) {
     );
     root.position.set(offset.x ?? 0, offset.y ?? 0, offset.z ?? 0);
     root.visible = baseVisible;
+    // Слой (zOrder): для картинки — порядок среди прозрачных объектов,
+    // для модели — renderOrder её мешей.
+    applyObjectLayer(root, readZOrder(cfg));
 
     const gltfTapState = { action: null, finished: null };
 
@@ -333,6 +337,12 @@ export async function loadModels(config) {
       setFeather(value) {
         if (!imageMesh) return false;
         applyImageFeather(imageMesh.material, value);
+        return true;
+      },
+
+      /** Слой объекта: zOrder → renderOrder мешей (панель position-debug). */
+      setZOrder(value) {
+        applyObjectLayer(root, value);
         return true;
       },
 

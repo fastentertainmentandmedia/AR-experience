@@ -4,6 +4,7 @@
 // ============================================================
 
 import { createOverlayEffect } from '../overlay-effects.js';
+import { layerRenderOrder, readZOrder } from '../layer-order.js';
 
 export async function createEffectAdapter({ item, scene }) {
   const cfg = item.config || {};
@@ -40,6 +41,18 @@ export async function createEffectAdapter({ item, scene }) {
   );
   effect.mesh.rotation.set(-Math.PI / 2, 0, cfg.rotation ?? 0);
 
+  // Слой эффекта: zOrder надстраивается над базовым RENDER_ORDER модуля,
+  // чтобы при одинаковом слое сохранялся текущий порядок (glow поверх картинок).
+  const baseOrder = effect.mesh.renderOrder;
+  function applyLayer() {
+    const zOrder = readZOrder(cfg);
+    effect.mesh.renderOrder = layerRenderOrder(baseOrder, zOrder);
+    if (effect.screenMesh) {
+      effect.screenMesh.renderOrder = layerRenderOrder(baseOrder + 1, zOrder);
+    }
+  }
+  applyLayer();
+
   return {
     id: item.id,
     type: 'effect',
@@ -47,6 +60,7 @@ export async function createEffectAdapter({ item, scene }) {
     inOverlay: false,
     effect,
     mesh: effect.mesh,
+    applyLayer,
 
     show() {
       effect.activate();

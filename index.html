@@ -72,7 +72,11 @@
     <div id="hint"></div>
 
     <!-- Кнопки камеры (появляются после запуска камеры) -->
-    <button id="shutterBtn" class="shutter-btn" hidden aria-label="Сделать снимок">📸</button>
+    <button id="shutterBtn" class="shutter-btn" hidden type="button" aria-label="Сделать снимок" title="Сделать снимок">📸</button>
+
+    <button id="recordBtn" class="shutter-btn record-btn" hidden type="button" aria-label="Начать запись видео" title="Начать запись видео">
+      <span class="record-mark" aria-hidden="true"></span>
+    </button>
 
     <button
       id="cameraSwitchBtn"
@@ -93,6 +97,12 @@
         />
       </svg>
     </button>
+
+    <!-- Индикатор записи видео (в кадр не попадает) -->
+    <div id="recIndicator" class="rec-indicator" hidden aria-hidden="true">
+      <span class="rec-indicator-dot"></span>
+      <span id="recTimer" class="rec-indicator-time">00:00</span>
+    </div>
 
     <canvas id="snapshotCanvas" style="display:none;"></canvas>
   </div>

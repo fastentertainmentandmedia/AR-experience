@@ -30,39 +30,72 @@ export const APP_CONFIG = {
       at: { x: 0.225, y: 0.135 }
     },
     waves: {
-      type: 'video',
-      src: './custom/assets/video/waves.mp4',
-      attach: 'anchor',
-      loop: true,
-      shader: 'chromaKeyAR',
-      keyMode: 0,
-      "offset": {
-        "x": -68,
-        "y": -68
-      },
-      "scale": 0.51,
-      feather: 15,
+    "type": "video",
+    "src": "./custom/assets/video/waves.mp4",
+    "attach": "anchor",
+    loop:true,
+    "offset": {
+      "x": -267,
+      "y": 39
+    },
+    "width": 562,
+    "height": 505,
+    "scale": 1.79,
+    "rotation": {
+      "x": -0.21,
+      "y": 0,
+      "z": 0
+    },
+    "perspective": {
+      "x": 68,
+      "y": 0
+    },
+    "opacity": 0.45,
+    "feather": 42,
+    "zOrder": -16
   },
 
-  logo: { type: 'image', path: './custom/assets/images/logo.png' },
+  logo: {
+    "type": "image",
+    "path": "./custom/assets/images/logo.png",
+    "scale": 1,
+    "rotation": {
+      "x": 0,
+      "y": -0.11,
+      "z": 0
+    },
+    "offset": {
+      "x": 0.05,
+      "y": 0.2,
+      "z": 0
+    },
+    "perspective": {
+      "x": 83,
+      "y": 0
+    },
+    "opacity": 0.59,
+    "feather": 22,
+    "zOrder": 12
+  },
 
     glow: {
     "type": "effect",
     "effect": "glow",
-    "color": "#FF69B4",
-    "intensity": 2.1,
-    "falloff": 5.5,
+    "color": "#ff6b6b",
+    "intensity": 1.25,
+    "falloff": 1,
     "core": 1,
     "pulse": 0,
     "pulseSpeed": 0,
     "spill": 0.34,
-    "spillRange": 0.2,
+    "spillRange": 0.35,
     "offset": {
       "x": -0.01,
       "y": 0.04,
       "z": 0.04
     },
-    "size": 1.05
+    "size": 2.45,
+    "zOrder": -13
   }
   },
   flow: {

@@ -11,6 +11,7 @@
 import { createDomPositioner } from './positioner.js';
 import { createVideoShaderCanvas } from './video-shader.js';
 import { createVideoAnimation } from './video-animation.js';
+import { applyDomLayer } from '../layer-order.js';
 
 function readOpacity(cfg) {
   const raw = cfg.opacity;
@@ -79,6 +80,13 @@ export async function createVideoAdapter({
   wrapper.dataset.itemId = item.id;
   wrapper.hidden = true;
 
+  // Слой в DOM-оверлее (zOrder → z-index); композитор фото/записи
+  // сортирует видео по этому же z-index.
+  function applyLayer() {
+    applyDomLayer(wrapper, cfg.zOrder);
+  }
+  applyLayer();
+
   // Прозрачность применяется к обёртке целиком (видео + canvas шейдера).
   function applyOpacity() {
     const opacity = readOpacity(cfg);
@@ -107,6 +115,7 @@ export async function createVideoAdapter({
         target.style.webkitMaskImage = '';
         target.style.maskComposite = '';
         target.style.webkitMaskComposite = '';
+        target.removeAttribute('data-feather');
         continue;
       }
       target.style.maskImage = mask;
@@ -114,6 +123,8 @@ export async function createVideoAdapter({
       // intersect — только у верхнего слоя; нижний слой остаётся базовым (add).
       if (supportsStandard) target.style.maskComposite = 'intersect, add';
       else target.style.webkitMaskComposite = 'source-in, source-over';
+      // Значение для композитора фото/записи (маска в canvas вручную).
+      target.dataset.feather = String(pct);
     }
   }
 
@@ -255,6 +266,7 @@ export async function createVideoAdapter({
   function applyBox() {
     applyOpacity();
     applyFeather();
+    applyLayer();
     applyBoxStyles(video, cfg);
     if (shaderCanvas) applyBoxStyles(shaderCanvas.canvas, cfg);
     videoAnimation?.refreshBase?.();
@@ -288,6 +300,7 @@ export async function createVideoAdapter({
     canvas: shaderCanvas?.canvas || null,
     positioner,
     applyBox,
+    applyLayer,
 
     show() {
       wrapper.hidden = false;

@@ -28,6 +28,7 @@
 import { createDomPositioner } from './positioner.js';
 import { acquireDocumentStyles, loadHtmlTemplate } from './html-loader.js';
 import { emitDomTrigger, findDomTrigger } from '../flow/dom-events.js';
+import { applyDomLayer } from '../layer-order.js';
 
 function waitForStyleLink(parent, url) {
   return new Promise((resolve) => {
@@ -78,6 +79,12 @@ export async function createHtmlAdapter({
   wrapper.dataset.itemId = item.id;
   wrapper.hidden = true;
   overlay.appendChild(wrapper);
+
+  // Слой в DOM-оверлее (zOrder → z-index).
+  function applyLayer() {
+    applyDomLayer(wrapper, cfg.zOrder);
+  }
+  applyLayer();
 
   let shadowRoot = null;
   let mount = wrapper;
@@ -196,6 +203,7 @@ export async function createHtmlAdapter({
     shadowRoot,
     hooks,
     positioner,
+    applyLayer,
 
     show(ctx) {
       wrapper.hidden = false;
