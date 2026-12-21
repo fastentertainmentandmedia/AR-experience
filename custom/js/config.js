@@ -9,6 +9,19 @@ export const APP_CONFIG = {
     button: 'ОК'
   },
   camera: { facingMode: 'environment', cvWidth: 640, cvHeight: 480 },
+  placement: {
+    mode: 'marker',
+    allowTap: false,
+    autoPoint: { x: 0.5, y: 0.62 },
+    retryMs: 500,
+    marker: {
+      dictionary: 'DICT_4X4_50',
+      id: 0,
+      confirmFrames: 2,
+      scanIntervalMs: 120,
+      minSize: 24
+    }
+  },
   content: {
     pine: {
       type: 'model',
@@ -16,8 +29,7 @@ export const APP_CONFIG = {
       scale: 0.13,
       offset: { x: 0, y: 0.04, z: 0 },
       zOrder: 20,
-      visible: false,
-      placement: { mode: 'marker' }
+      visible: false
     },
     glow: {
       type: 'effect',
@@ -33,8 +45,7 @@ export const APP_CONFIG = {
       spillRange: 0.3,
       offset: { x: 0, y: 0.02, z: 0 },
       zOrder: 21,
-      visible: false,
-      placement: { mode: 'marker' }
+      visible: false
     },
     info: {
       type: 'html',
@@ -48,8 +59,7 @@ export const APP_CONFIG = {
       anchorHeight: 0.45,
       offset: { x: 0, y: -10 },
       zOrder: 5,
-      visible: false,
-      placement: { mode: 'auto', point: { x: 0.5, y: 0.62 } }
+      visible: false
     },
     gift: {
       type: 'model',
@@ -58,8 +68,7 @@ export const APP_CONFIG = {
       animation: 'giftBox',
       offset: { x: 0.32, y: -0.56, z: 0 },
       zOrder: 20,
-      visible: false,
-      placement: { mode: 'marker' }
+      visible: false
     }
   },
   flow: {

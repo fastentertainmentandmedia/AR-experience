@@ -19,7 +19,6 @@ export class ARScene {
       canvas,
       alpha: true,
       antialias: true,
-      preserveDrawingBuffer: true,
     });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setClearColor(0x000000, 0);

@@ -112,7 +112,11 @@ export async function loadModels(config) {
   const cloneSkeleton = skeletonUtils.clone;
 
   const dracoLoader = new DRACOLoader();
-  dracoLoader.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.6/');
+  // Локальный Draco-декодер (common/vendor/draco/1.5.6/) — кэшируется
+  // service worker-ом и не зависит от доступности внешнего CDN.
+  dracoLoader.setDecoderPath(
+    new URL('../vendor/draco/1.5.6/', import.meta.url).href
+  );
   const gltfLoader = new GLTFLoader();
   gltfLoader.setDRACOLoader(dracoLoader);
 

@@ -4,7 +4,7 @@
 //
 // Архитектура (как в AR-PROMO):
 //   common/  — общая логика: камера, рендер, трекинг поверхности,
-//              фильтры, фото, аналитика, интро-модалка.
+//              фильтры, аналитика, интро-модалка.
 //   custom/  — кастомизация под заказчика: config.js, тема,
 //              HTML-контент, фильтры/анимации/оверлеи/модели.
 //
@@ -82,12 +82,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const cvcanvas = document.getElementById('cvcanvas');
   const debugcanvas = document.getElementById('debugcanvas');
   const overlay = document.getElementById('ar-overlay');
-  const shutterBtn = document.getElementById('shutterBtn');
   const cameraSwitchBtn = document.getElementById('cameraSwitchBtn');
-  const recordBtn = document.getElementById('recordBtn');
-  const recIndicator = document.getElementById('recIndicator');
-  const recTimer = document.getElementById('recTimer');
-  const snapshotCanvas = document.getElementById('snapshotCanvas');
   const statusEl = document.getElementById('status');
   const hintEl = document.getElementById('hint');
   const toolsEl = document.getElementById('tools');
@@ -366,30 +361,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   const cameraControls = initCameraControls({
     cameraManager,
-    renderer: scene.renderer,
-    scene: scene.scene,
-    camera: scene.camera,
-    container,
-    overlay,
-    button: shutterBtn,
     switchButton: cameraSwitchBtn,
-    recordButton: recordBtn,
-    recordIndicator: recIndicator,
-    recordTimer: recTimer,
-    snapshotCanvas,
     onCameraSwitched: handleCameraSwitched,
-    onSnapshot: () => {
-      trackGoal('photo_taken');
-      showHint('Снимок готов: поделитесь или сохраните фото', 2200);
-    },
-    onRecordingStart: () => {
-      trackGoal('video_started');
-      showHint('Идёт запись видео', 1800);
-    },
-    onRecorded: () => {
-      trackGoal('video_recorded');
-      showHint('Видео готово: поделитесь или сохраните', 2200);
-    },
     onHint: showHint,
     onError: (err) => {
       console.error('[app] camera controls error:', err);
@@ -583,9 +556,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     scene.updateTransform();
     scene.render();
 
-    // Кадр для активной записи видео (тот же композитор, что и для фото).
-    cameraControls.captureRecordingFrame?.();
-
     // 4. Диагностика
     const stats = { ...tracker.getDebugState(), fps };
     debug.update(stats);
@@ -619,10 +589,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       tracker.reset();
       placementManager.armInitial();
 
-      // Кнопки доступны для любой камеры (основной и фронтальной).
-      if (shutterBtn) shutterBtn.hidden = false;
+      // Кнопка переключения камеры доступна для любой камеры (основной и фронтальной).
       if (cameraSwitchBtn) cameraSwitchBtn.hidden = false;
-      if (recordBtn && cameraControls.canRecord) recordBtn.hidden = false;
 
       const prompt = getPlacementPrompt();
       setStatus(prompt.status, 'warn');

@@ -38,8 +38,9 @@ function Invoke-Aws {
 }
 
 $opencvDir = Join-Path $repo 'common\vendor\opencv\4.10.0-slim-2'
+$dracoDir = Join-Path $repo 'common\vendor\draco\1.5.6'
 
-# 1. Статика приложения (без OpenCV — его загрузим отдельно с метаданными).
+# 1. Статика приложения (без OpenCV и Draco — их загрузим отдельно с метаданными).
 $syncArgs = @(
   's3', 'sync', $repo, $target,
   '--exclude', '.git/*',
@@ -51,7 +52,8 @@ $syncArgs = @(
   '--exclude', '*.gz',
   '--exclude', 'common/vendor/opencv/4.10.0-slim-2/opencv.js',
   '--exclude', 'common/vendor/opencv/4.10.0-slim-2/opencv_js.wasm',
-  '--exclude', 'common/vendor/opencv/4.10.0-slim-2/LICENSE'
+  '--exclude', 'common/vendor/opencv/4.10.0-slim-2/LICENSE',
+  '--exclude', 'common/vendor/draco/1.5.6/*'
 )
 if ($Delete) { $syncArgs += '--delete' }
 Invoke-Aws @syncArgs
@@ -101,6 +103,20 @@ $license = Join-Path $opencvDir 'LICENSE'
 if (Test-Path $license) {
   $licKey = if ($prefix) { "$target/common/vendor/opencv/4.10.0-slim-2/LICENSE" } else { "$target/common/vendor/opencv/4.10.0-slim-2/LICENSE" }
   Invoke-Aws s3 cp $license $licKey --content-type 'text/plain; charset=utf-8' --cache-control 'public, max-age=86400' --metadata-directive REPLACE
+}
+
+# 5. Draco-декодер: immutable-кэш на год (версия в пути).
+foreach ($name in @('draco_decoder.js', 'draco_wasm_wrapper.js', 'draco_decoder.wasm')) {
+  $file = Join-Path $dracoDir $name
+  if (-not (Test-Path $file)) { continue }
+  $key = if ($prefix) { "$target/common/vendor/draco/1.5.6/$name" } else { "$target/common/vendor/draco/1.5.6/$name" }
+  $ct = if ($name.EndsWith('.wasm')) { 'application/wasm' } else { 'application/javascript; charset=utf-8' }
+  Invoke-Aws s3 cp $file $key --content-type $ct --cache-control $immutable --metadata-directive REPLACE
+}
+$dracoLicense = Join-Path $dracoDir 'LICENSE'
+if (Test-Path $dracoLicense) {
+  $key = if ($prefix) { "$target/common/vendor/draco/1.5.6/LICENSE" } else { "$target/common/vendor/draco/1.5.6/LICENSE" }
+  Invoke-Aws s3 cp $dracoLicense $key --content-type 'text/plain; charset=utf-8' --cache-control 'public, max-age=86400' --metadata-directive REPLACE
 }
 
 Write-Host "Deployed to $target"

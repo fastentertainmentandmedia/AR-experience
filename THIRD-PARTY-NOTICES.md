@@ -20,7 +20,7 @@
 | lil-gui | `common/js/position-debug.js`, `common/js/debug.js` (`three/addons/libs/lil-gui.module.min.js`) | 0.17.0 | MIT | George Michael Brower |
 | GoatCounter `count.js` | `common/vendor/count.js` (локально) | — | ISC | Martin Tournoij |
 | OpenCV.js (slim-сборка) | `common/vendor/opencv/4.10.0-slim-2/` | 4.10.0 | Apache-2.0 | OpenCV Foundation / Intel и др. |
-| Draco 3D-декодер + DRACOLoader | `common/js/model-factory.js` (декодер загружается с `www.gstatic.com`) | 1.5.6 | Apache-2.0 | Google Inc. |
+| Draco 3D-декодер + DRACOLoader | `common/js/model-factory.js` (локальный декодер `common/vendor/draco/1.5.6/`) | 1.5.6 | Apache-2.0 | Google Inc. |
 
 > OpenCV.js собран локально из официального исходного кода 4.10.0
 > (см. `scripts/build-opencv-slim.ps1` и `scripts/opencv-slim.config.py`).
@@ -127,7 +127,7 @@ THIS SOFTWARE.
 Полный текст Apache License 2.0 приведён ниже. Он применяется к:
 
 - **OpenCV.js 4.10.0** (локальная slim-сборка, `common/vendor/opencv/4.10.0-slim-2/`);
-- **Draco 3D-декодеру** (Copyright 2016 Google Inc., загружается с CDN `www.gstatic.com`).
+- **Draco 3D-декодеру** (Copyright 2016 Google Inc., локальная копия `common/vendor/draco/1.5.6/`).
 
 ```
                                  Apache License

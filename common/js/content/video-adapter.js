@@ -80,8 +80,7 @@ export async function createVideoAdapter({
   wrapper.dataset.itemId = item.id;
   wrapper.hidden = true;
 
-  // Слой в DOM-оверлее (zOrder → z-index); композитор фото/записи
-  // сортирует видео по этому же z-index.
+  // Слой в DOM-оверлее (zOrder → z-index).
   function applyLayer() {
     applyDomLayer(wrapper, cfg.zOrder);
   }
@@ -123,7 +122,6 @@ export async function createVideoAdapter({
       // intersect — только у верхнего слоя; нижний слой остаётся базовым (add).
       if (supportsStandard) target.style.maskComposite = 'intersect, add';
       else target.style.webkitMaskComposite = 'source-in, source-over';
-      // Значение для композитора фото/записи (маска в canvas вручную).
       target.dataset.feather = String(pct);
     }
   }

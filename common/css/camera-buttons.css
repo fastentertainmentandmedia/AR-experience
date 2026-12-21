@@ -1,6 +1,6 @@
 /* ============================================================
    [FILE: common/css/camera-buttons.css]
-   Кнопки камеры. Внешний вид затвора может переопределяться
+   Кнопка переключения камеры. Внешний вид может переопределяться
    в custom/css/theme.css.
    ============================================================ */
 
@@ -29,7 +29,7 @@
   display: none;
 }
 
-/* Кнопка переключения находится справа от затвора.
+/* Кнопка переключения камеры.
    Селектор повышенной специфичности защищает позиционирование
    от общих правил .shutter-btn в пользовательской теме. */
 .shutter-btn.camera-switch-btn {
@@ -44,94 +44,6 @@
 
 .shutter-btn.camera-switch-btn:active {
   transform: scale(0.92);
-}
-
-/* Кнопка записи видео — слева от затвора. */
-.shutter-btn.record-btn {
-  left: auto;
-  right: calc(50% + 46px);
-  bottom: 36px;
-  width: 52px;
-  height: 52px;
-  transform: none;
-  padding: 0;
-}
-
-.shutter-btn.record-btn:active {
-  transform: scale(0.92);
-}
-
-.record-mark {
-  display: block;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: #ff3b30;
-  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.35);
-  transition: width 0.15s ease, height 0.15s ease, border-radius 0.15s ease;
-}
-
-.shutter-btn.record-btn.recording .record-mark {
-  width: 18px;
-  height: 18px;
-  border-radius: 4px;
-}
-
-.shutter-btn.record-btn.recording {
-  border-color: #ff3b30;
-  animation: record-pulse 1.2s ease-in-out infinite;
-}
-
-@keyframes record-pulse {
-  0%, 100% {
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35), 0 0 0 0 rgba(255, 59, 48, 0.55);
-  }
-  50% {
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35), 0 0 0 10px rgba(255, 59, 48, 0);
-  }
-}
-
-.shutter-btn.record-btn.saving {
-  opacity: 0.55;
-  cursor: progress;
-}
-
-/* Индикатор идёт запись: точка + таймер, под HUD по центру. */
-.rec-indicator {
-  position: absolute;
-  top: calc(54px + env(safe-area-inset-top));
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 46;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 5px 12px;
-  border-radius: 999px;
-  background: rgba(0, 0, 0, 0.62);
-  color: #fff;
-  font-size: 13px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.2;
-  pointer-events: none;
-}
-
-.rec-indicator[hidden] {
-  display: none;
-}
-
-.rec-indicator-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: #ff3b30;
-  animation: rec-blink 1s steps(1, end) infinite;
-}
-
-@keyframes rec-blink {
-  0%, 60% { opacity: 1; }
-  60.01%, 100% { opacity: 0.25; }
 }
 
 .shutter-btn:disabled {

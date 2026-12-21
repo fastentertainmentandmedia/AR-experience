@@ -238,6 +238,7 @@ export class PlacementManager {
     // Что именно показать/запустить — решают правила flow.
     failState.autoFailReason = '';
     this.scene.placeAtCss(cssX, cssY, w, h);
+    this._flushGlobalPending();
     this.emit('placed', {
       source,
       anchor: { x: res.anchor.x, y: res.anchor.y },
@@ -338,16 +339,38 @@ export class PlacementManager {
     return true;
   }
 
+  _flushGlobalPending() {
+    for (const [id, showFn] of [...this.pending.entries()]) {
+      const entry = this.items.get(id);
+      if (!entry || entry.placement) continue;
+      this.pending.delete(id);
+      try {
+        showFn();
+      } catch (err) {
+        console.error(`[placement] ошибка отложенного показа "${id}":`, err);
+      }
+    }
+  }
+
   /**
    * Вызывается FlowRuntime перед показом элемента.
-   * true — показ отложен до готовности якоря элемента.
+   * true — показ отложен до готовности якоря (собственного или корневого).
    */
   onBeforeShow(record, ctx, showFn) {
     const entry = this.items.get(String(record.id));
-    if (!entry || !entry.placement) return false;
-    if (this.scene.isAnchorReady(entry.anchorId)) return false;
+    if (!entry) return false;
+
+    if (entry.placement) {
+      if (this.scene.isAnchorReady(entry.anchorId)) return false;
+      this.pending.set(entry.id, showFn);
+      this.arm(entry.id);
+      return true;
+    }
+
+    // Общий (корневой) якорь: элемент без своего placement показываем
+    // только после срабатывания общего триггера (auto/marker/tap).
+    if (this.scene.isAnchorReady()) return false;
     this.pending.set(entry.id, showFn);
-    this.arm(entry.id);
     return true;
   }
 
