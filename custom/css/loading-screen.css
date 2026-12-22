@@ -1,0 +1,80 @@
+/* ============================================================
+   [FILE: custom/css/loading-screen.css]
+   Внешний вид экрана загрузки.
+
+   Картинка и текст задаются в APP_CONFIG.loading (custom/js/config.js),
+   а фон, размеры и CSS-анимации можно менять здесь под заказчика.
+   Картинка — PNG или SVG; к ней применимы любые @keyframes.
+   ============================================================ */
+
+.loading-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  padding: 24px;
+  background: var(--bg);
+  color: var(--ink);
+  text-align: center;
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.35s ease;
+}
+.loading-screen.is-hiding {
+  opacity: 0;
+  pointer-events: none;
+}
+.loading-screen[hidden] {
+  display: none;
+}
+
+.loading-screen__image {
+  display: block;
+  width: min(38vw, 180px);
+  height: auto;
+  max-height: 32vh;
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-drag: none;
+  animation: loading-pulse 1.6s ease-in-out infinite;
+}
+.loading-screen__image[hidden] {
+  display: none;
+}
+
+.loading-screen__text {
+  font-size: 1rem;
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+  opacity: 0.85;
+  animation: loading-fade 1.6s ease-in-out infinite;
+}
+.loading-screen__text[hidden] {
+  display: none;
+}
+
+/* Пример анимации: лёгкая пульсация картинки. */
+@keyframes loading-pulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 0.8;
+  }
+}
+
+/* Пример анимации: мерцание текста. */
+@keyframes loading-fade {
+  0%, 100% {
+    opacity: 0.85;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}

@@ -14,6 +14,7 @@
 
   <!-- ===== Custom CSS заказчика ===== -->
   <link rel="stylesheet" href="./custom/css/theme.css" />
+  <link rel="stylesheet" href="./custom/css/loading-screen.css" />
   <link rel="stylesheet" href="./custom/css/intro-modal.css" />
   <link rel="stylesheet" href="./custom/css/content.css" />
 
@@ -31,6 +32,12 @@
   <script async src="./common/vendor/count.js"></script>
 </head>
 <body>
+
+  <!-- ===== Экран загрузки: показывается до интро-модалки ===== -->
+  <div id="loadingScreen" class="loading-screen" role="status" aria-live="polite">
+    <img id="loadingImage" class="loading-screen__image" alt="" hidden />
+    <p id="loadingText" class="loading-screen__text">Загрузка…</p>
+  </div>
 
   <div id="ar-container">
     <!-- Видео-источник (показывается через WebGL-фон/фильтр) -->
@@ -85,5 +92,16 @@
 
   <!-- DEBUG: раскомментировать для lil-gui. В продакшене — закомментировано. -->
   <!-- <script type="module" src="./common/js/debug.js"></script> -->
+
+  <!-- Фолбэк экрана загрузки: если модули не запустились (например,
+       недоступен CDN Three.js), через 25 с показываем сообщение об ошибке. -->
+  <script>
+    setTimeout(function () {
+      if (!window.__arBootStarted) {
+        var t = document.getElementById('loadingText');
+        if (t) t.textContent = 'Не удалось загрузить приложение. Проверьте соединение и обновите страницу.';
+      }
+    }, 25000);
+  </script>
 </body>
 </html>

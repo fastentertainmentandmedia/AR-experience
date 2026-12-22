@@ -1,6 +1,12 @@
 export const APP_CONFIG = {
   name: 'WebAR-сцена',
   skipIntro: false,
+  loading: {
+    enabled: true,
+    image: './custom/assets/images/logo.png',
+    imageAlt: 'Загрузка',
+    text: 'Загрузка…',
+  },
   intro: {
     title: 'Наведите камеру на метку',
     text: 'Наведите камеру на метку',

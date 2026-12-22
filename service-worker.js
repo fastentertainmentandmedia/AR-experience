@@ -16,7 +16,7 @@
 // кэши удаляются на activate.
 // ============================================================
 
-const SW_VERSION = 'v19';
+const SW_VERSION = 'v20';
 const CACHE_PREFIX = 'ar-experience';
 const SHELL_CACHE = `${CACHE_PREFIX}-shell-${SW_VERSION}`;
 const OPENCV_CACHE = `${CACHE_PREFIX}-opencv-${SW_VERSION}`;

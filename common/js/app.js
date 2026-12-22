@@ -20,6 +20,7 @@ import { ARScene } from './ar-scene.js';
 import { SurfaceTracker } from './tracking/surface-tracker.js';
 import { loadOpenCV } from './opencv-loader.js';
 import { initIntroModal } from './intro-modal.js';
+import { initLoadingScreen } from './loading-screen.js';
 import { setCounterId, setClient, getClient, trackGoal } from './analytics.js';
 import { normalizeScenarioConfig } from './flow/normalize-config.js';
 import { FlowRuntime } from './flow/flow-runtime.js';
@@ -66,12 +67,23 @@ function syncGoatCounterEndpoint(appCfg) {
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
-  // === Счётчики аналитики из config.json ===
-  const appCfg = await loadAppConfig();
-  if (appCfg.yandexMetrikaId) setCounterId(appCfg.yandexMetrikaId);
-  syncGoatCounterEndpoint(appCfg);
-  const client = getClient();
-  if (client !== 'direct') setClient(client);
+  window.__arBootStarted = true;
+
+  // === Экран загрузки: показывается до интро-модалки ===
+  const loadingScreen = initLoadingScreen({ config: APP_CONFIG.loading });
+
+  // === Счётчики аналитики из config.json (не блокируют загрузку) ===
+  const appCfgPromise = loadAppConfig().then((appCfg) => {
+    if (appCfg.yandexMetrikaId) setCounterId(appCfg.yandexMetrikaId);
+    syncGoatCounterEndpoint(appCfg);
+    const client = getClient();
+    if (client !== 'direct') setClient(client);
+  });
+
+  // === OpenCV грузится на экране загрузки, до интро и камеры ===
+  const openCvPromise = loadOpenCV().catch((err) => {
+    console.warn('[app] OpenCV не загружен:', err);
+  });
 
   if (APP_CONFIG.name) document.title = APP_CONFIG.name;
 
@@ -266,7 +278,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
-  // Видео
+  // Видео: адаптеры создаём сразу, а предзагрузку первых кадров
+  // запускаем best-effort, чтобы к показу ролик уже был готов.
+  const videoPreloadPromises = [];
   for (const item of scenario.items.filter((it) => it.type === 'video')) {
     try {
       const adapter = await createVideoAdapter({
@@ -278,6 +292,34 @@ document.addEventListener('DOMContentLoaded', async () => {
         hasTapHandler: (id) => runtime.hasHandler(`tap:${id}`),
       });
       runtime.registerItem(adapter);
+
+      // Явный preload: 'none'/'metadata' уважаем; по умолчанию (или 'auto')
+      // догружаем первые кадры, чтобы show() не ждал сеть.
+      if (
+        adapter.video?.src &&
+        item.config?.preload !== 'none' &&
+        item.config?.preload !== 'metadata'
+      ) {
+        adapter.video.preload = 'auto';
+        videoPreloadPromises.push(
+          new Promise((resolve) => {
+            const videoEl = adapter.video;
+            const done = () => {
+              videoEl.removeEventListener('loadeddata', done);
+              videoEl.removeEventListener('canplay', done);
+              videoEl.removeEventListener('error', done);
+              resolve();
+            };
+            if (videoEl.readyState >= 2 /* HAVE_CURRENT_DATA */) {
+              resolve();
+              return;
+            }
+            videoEl.addEventListener('loadeddata', done, { once: true });
+            videoEl.addEventListener('canplay', done, { once: true });
+            videoEl.addEventListener('error', done, { once: true });
+          })
+        );
+      }
     } catch (err) {
       console.error(`[app] видео "${item.id}" не подключено:`, err);
     }
@@ -553,12 +595,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       // Сначала получаем разрешение и включаем основную камеру.
       await cameraManager.start();
 
-      // OpenCV грузим после получения разрешения на камеру и параллельно
-      // с рендером: первый экран и интро не ждут ~2 МБ WASM.
-      loadOpenCV().catch(() => {
-        /* ошибка уже залогирована в opencv-loader.js */
-      });
-
       await setupBackgroundRenderer();
 
       tracker.reset();
@@ -586,7 +622,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
-  // === Интро-модалка с privacy.html ===
+  // === Ожидание ресурсов и скрытие экрана загрузки ===
+  // OpenCV и config.json стартовали сразу при показе экрана загрузки;
+  // адаптеры контента (модели, HTML, видео, шейдеры) уже загружены выше,
+  // видео best-effort догружает первые кадры. Ошибка отдельного ресурса
+  // не блокирует переход к интро; зависшие запросы ограничены таймаутом.
+  const BOOT_WAIT_TIMEOUT_MS = 30000;
+  await Promise.race([
+    Promise.allSettled([appCfgPromise, openCvPromise, ...videoPreloadPromises]),
+    new Promise((resolve) => setTimeout(resolve, BOOT_WAIT_TIMEOUT_MS)),
+  ]);
+  await loadingScreen.hide();
+
+  // === Интро-модалка с privacy.html (после экрана загрузки) ===
   const introCfg = { ...(APP_CONFIG.intro || {}) };
   if (placementMode === 'auto' && introCfg.autoText) {
     introCfg.text = introCfg.autoText;
