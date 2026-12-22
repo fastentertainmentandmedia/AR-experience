@@ -1,0 +1,152 @@
+/* ============================================================
+   [FILE: custom/assets/html/promo/style.css]
+   Стили промо-карточки (Shadow DOM пакета promo).
+   В page-режиме (сценарий 1) карточка стоит в потоке по центру,
+   в AR-режиме (хост overlay) — центрируется относительно якоря.
+   ============================================================ */
+
+:host {
+  display: block;
+}
+
+.promo {
+  position: relative;
+  width: min(520px, calc(100% - 32px));
+  margin: 0 auto;
+  padding: 24px 24px 22px;
+  box-sizing: border-box;
+  border-radius: 22px;
+  background: var(--card, #ffffff);
+  color: var(--ink, #2b2320);
+  font-family: var(--ar-font-family, system-ui, -apple-system, "Segoe UI", sans-serif);
+  box-shadow: 0 18px 48px rgba(43, 35, 32, 0.16);
+  pointer-events: auto;
+}
+
+:host([data-host="page"]) {
+  padding: clamp(20px, 5vw, 56px) 0;
+}
+
+/* В AR-оверлее обёртка — нулевая точка якоря: центрируем карточку
+   вокруг неё. */
+:host([data-host="overlay"]) .promo {
+  width: min(320px, calc(100vw - 32px));
+  transform: translate(-50%, -50%);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.38);
+}
+
+.promo__close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(43, 35, 32, 0.08);
+  color: inherit;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+.promo__close:hover {
+  background: rgba(43, 35, 32, 0.16);
+}
+.promo__close[hidden] {
+  display: none;
+}
+
+.promo__badge {
+  display: inline-block;
+  margin-bottom: 10px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(180, 101, 58, 0.14);
+  color: var(--accent, #b4653a);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.promo__badge[hidden] {
+  display: none;
+}
+
+.promo__title {
+  margin: 0 0 10px;
+  padding-right: 24px;
+  font-size: clamp(1.35rem, 5vw, 1.8rem);
+  line-height: 1.2;
+  font-weight: 700;
+}
+.promo__title[hidden] {
+  display: none;
+}
+
+.promo__text {
+  margin: 0 0 14px;
+  font-size: 0.98rem;
+  line-height: 1.5;
+  color: rgba(43, 35, 32, 0.75);
+}
+.promo__text[hidden] {
+  display: none;
+}
+
+.promo__list {
+  margin: 0 0 16px;
+  padding-left: 1.15rem;
+  font-size: 0.94rem;
+  line-height: 1.55;
+  color: rgba(43, 35, 32, 0.78);
+}
+.promo__list[hidden] {
+  display: none;
+}
+
+.promo__image {
+  display: block;
+  width: 100%;
+  max-height: 220px;
+  margin: 0 0 16px;
+  border-radius: 14px;
+  object-fit: cover;
+}
+
+.promo__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 6px;
+}
+.promo__actions[hidden] {
+  display: none;
+}
+
+.promo__btn {
+  flex: 1 1 auto;
+  min-height: 46px;
+  padding: 10px 18px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent, #b4653a);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 0.96rem;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.2s ease, background 0.2s ease;
+  box-shadow: 0 8px 18px rgba(43, 35, 32, 0.16);
+}
+.promo__btn:hover {
+  box-shadow: 0 10px 22px rgba(43, 35, 32, 0.22);
+}
+.promo__btn:active {
+  transform: scale(0.97);
+}
+.promo__btn--secondary {
+  background: rgba(43, 35, 32, 0.08);
+  color: var(--ink, #2b2320);
+  box-shadow: none;
+}

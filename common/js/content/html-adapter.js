@@ -50,9 +50,14 @@ export async function createHtmlAdapter({
   services,
   emit,
   trackGoal,
+  host = 'overlay',
+  pageContainer = null,
 }) {
   const cfg = item.config || {};
   const appConfig = services?.appConfig || {};
+  const isPageHost = host === 'page';
+  const hostName = isPageHost ? 'page' : 'overlay';
+  const mountRoot = isPageHost ? (pageContainer || overlay) : overlay;
 
   const emitFromItem = (type, payload = {}) => {
     const rawType = String(type);
@@ -75,13 +80,21 @@ export async function createHtmlAdapter({
     || (loaded?.kind === 'package' && cfg.isolate !== false);
 
   const wrapper = document.createElement('div');
-  wrapper.className = ['ar-content-item', cfg.className || ''].filter(Boolean).join(' ');
+  wrapper.className = [
+    isPageHost ? 'ar-content-page-item' : 'ar-content-item',
+    cfg.className || '',
+  ].filter(Boolean).join(' ');
   wrapper.dataset.itemId = item.id;
+  wrapper.dataset.host = hostName;
   wrapper.hidden = true;
-  overlay.appendChild(wrapper);
+  if (!mountRoot) {
+    throw new Error(`HTML-элемент "${item.id}": не найден контейнер для host=${hostName}`);
+  }
+  mountRoot.appendChild(wrapper);
 
-  // Слой в DOM-оверлее (zOrder → z-index).
+  // Слой в DOM-оверлее (zOrder → z-index). В page-режиме слой задаёт поток.
   function applyLayer() {
+    if (isPageHost) return;
     applyDomLayer(wrapper, cfg.zOrder);
   }
   applyLayer();
@@ -137,6 +150,7 @@ export async function createHtmlAdapter({
           trackGoal,
           services,
           asset,
+          host: hostName,
         })) || {};
       } catch (err) {
         console.error(`[content] ошибка инициализации шаблона "${cfg.template}" для "${item.id}":`, err);
@@ -168,20 +182,23 @@ export async function createHtmlAdapter({
 
   // follow: false — фиксированная точка экрана. Значения пишем прямо в cfg,
   // чтобы панель position-debug могла менять их вживую (positioner читает cfg).
-  if (cfg.follow === false) {
+  // В page-режиме позиционер не нужен: элемент живёт в обычном потоке страницы.
+  if (!isPageHost && cfg.follow === false) {
     cfg.attach = 'screen';
     if (!cfg.at) cfg.at = cfg.fixedPoint || { x: 0.5, y: 0.5 };
   }
 
-  const positioner = createDomPositioner({
-    element: wrapper,
-    config: cfg,
-    container,
-    scene,
-    defaultAttach: 'anchor',
-    defaultAnchorHeight: 0.45,
-    anchorId: item.placement ? item.id : null,
-  });
+  const positioner = isPageHost
+    ? { reset() {}, update() {} }
+    : createDomPositioner({
+      element: wrapper,
+      config: cfg,
+      container,
+      scene,
+      defaultAttach: 'anchor',
+      defaultAnchorHeight: 0.45,
+      anchorId: item.placement ? item.id : null,
+    });
 
   const withHookContext = (ctx = {}) => ({
     ...ctx,
@@ -197,7 +214,8 @@ export async function createHtmlAdapter({
     id: item.id,
     type: 'html',
     config: cfg,
-    inOverlay: true,
+    inOverlay: !isPageHost,
+    host: hostName,
     element: wrapper,
     container: mount,
     shadowRoot,
@@ -207,22 +225,24 @@ export async function createHtmlAdapter({
 
     show(ctx) {
       wrapper.hidden = false;
-      positioner.reset();
-      positioner.update();
+      if (!isPageHost) {
+        positioner.reset();
+        positioner.update();
+      }
       hooks.show?.(withHookContext(ctx));
       return true;
     },
 
     hide(ctx) {
       wrapper.hidden = true;
-      positioner.reset();
+      if (!isPageHost) positioner.reset();
       hooks.hide?.(withHookContext(ctx));
       return true;
     },
 
     update(delta, ctx) {
       if (wrapper.hidden) return;
-      positioner.update();
+      if (!isPageHost) positioner.update();
       hooks.update?.(delta, withHookContext(ctx));
     },
 

@@ -109,15 +109,27 @@ function parseCallAction(value) {
 }
 
 export class FlowRuntime {
-  constructor({ flow = {}, actions = {}, overlay = null, services = {}, onLog = null } = {}) {
+  constructor({
+    flow = {},
+    actions = {},
+    overlay = null,
+    eventRoot = null,
+    services = {},
+    onLog = null,
+  } = {}) {
     this.flow = flow || {};
     this.overlay = overlay;
+    // Корень DOM-событий (data-ar-event). Для AR-сценария это overlay,
+    // для стартового/контентного экрана — сам экран (overlay при этом null,
+    // чтобы _syncOverlay не прятал экран).
+    this.eventRoot = eventRoot || overlay;
     this.services = services || {};
     this.onLog = onLog;
     this.items = new Map();
     this.customActions = new Map();
     this.eventLog = [];
     this._queue = Promise.resolve();
+    this._pending = 0;
 
     for (const [name, handler] of Object.entries(actions || {})) {
       if (typeof handler === 'function') this.registerAction(name, handler);
@@ -126,9 +138,9 @@ export class FlowRuntime {
     this._onOverlayClick = (event) => this._handleOverlayEvent(event, 'click');
     this._onOverlayChange = (event) => this._handleOverlayEvent(event, 'change');
     this._onOverlayInput = (event) => this._handleOverlayEvent(event, 'input');
-    overlay?.addEventListener('click', this._onOverlayClick);
-    overlay?.addEventListener('change', this._onOverlayChange);
-    overlay?.addEventListener('input', this._onOverlayInput);
+    this.eventRoot?.addEventListener('click', this._onOverlayClick);
+    this.eventRoot?.addEventListener('change', this._onOverlayChange);
+    this.eventRoot?.addEventListener('input', this._onOverlayInput);
   }
 
   // === Регистрация элементов и расширений ===
@@ -202,21 +214,42 @@ export class FlowRuntime {
 
   // === События ===
 
+  _enqueue(runner, { immediate = false } = {}) {
+    const canRunNow = immediate === true && this._pending === 0;
+    this._pending += 1;
+    let task;
+    if (canRunNow) {
+      // Запускаем обработку синхронно (до первого await): так действие
+      // screen → enterAr успевает вызвать getUserMedia прямо в стеке
+      // обработчика клика (важно для пользовательского жеста в Safari).
+      try {
+        task = Promise.resolve(runner());
+      } catch (err) {
+        task = Promise.reject(err);
+      }
+    } else {
+      task = this._queue.then(() => runner());
+    }
+    task = task.catch((err) => {
+      console.error('[flow] событие/действие не обработано:', err);
+    });
+    this._queue = task.then(() => {
+      this._pending = Math.max(0, this._pending - 1);
+    });
+    return task;
+  }
+
   emit(eventName, payload = {}) {
     const name = String(eventName);
     const data = payload && typeof payload === 'object' ? payload : { value: payload };
-    const task = this._queue.then(() => this._processEvent(name, data));
-    this._queue = task.catch((err) => {
-      console.error(`[flow] событие "${name}" не обработано:`, err);
-    });
-    return task;
+    return this._enqueue(() => this._processEvent(name, data), { immediate: true });
   }
 
   /** Выполнить действия напрямую (для отладочных API и custom-кода). */
   executeActions(actions, { eventName = 'manual', payload = {} } = {}) {
     const steps = Array.isArray(actions) ? actions : [actions];
     const ctx = { eventName, payload };
-    const task = this._queue.then(async () => {
+    return this._enqueue(async () => {
       for (const step of steps) {
         try {
           await this._executeStep(step, ctx);
@@ -225,16 +258,12 @@ export class FlowRuntime {
         }
       }
     });
-    this._queue = task.catch((err) => {
-      console.error('[flow] очередь действий:', err);
-    });
-    return task;
   }
 
   /** Скрыть все элементы и сбросить состояние. */
   reset() {
     const ctx = { eventName: 'reset', payload: {} };
-    const task = this._queue.then(async () => {
+    return this._enqueue(async () => {
       for (const record of this.items.values()) {
         if (!record.visible) continue;
         record.visible = false;
@@ -247,10 +276,6 @@ export class FlowRuntime {
       }
       this._syncOverlay();
     });
-    this._queue = task.catch((err) => {
-      console.error('[flow] сброс сценария:', err);
-    });
-    return task;
   }
 
   hasHandler(eventName) {
@@ -558,6 +583,26 @@ export class FlowRuntime {
         return true;
       }
 
+      case 'screen': {
+        let target;
+        if (Array.isArray(value)) target = value[0];
+        else if (value && typeof value === 'object') {
+          target = value.name ?? value.screen ?? value.target ?? value.id;
+        } else target = value;
+        target = target === undefined || target === null ? '' : String(target);
+        if (!target) {
+          console.warn('[flow] screen: не указан экран (start | content | ar)');
+          return false;
+        }
+        const handler = this.services?.screens?.go || this.services?.onScreen;
+        if (typeof handler !== 'function') {
+          console.warn(`[flow] screen: переход на "${target}" недоступен (нет screen-контроллера)`);
+          return false;
+        }
+        const res = await handler.call(this.services.screens || null, target, ctx);
+        return res !== false;
+      }
+
       case 'sequence':
         return this._executeStep(value, ctx);
 
@@ -658,7 +703,7 @@ export class FlowRuntime {
   // === DOM-события элементов (data-ar-event) ===
 
   _handleOverlayEvent(event, type = 'click') {
-    const found = findDomTrigger(event, this.overlay, type);
+    const found = findDomTrigger(event, this.eventRoot, type);
     if (!found) return;
     emitDomTrigger(found.trigger, found.ownerId, event, (name, payload) => {
       this.emit(name, payload);
@@ -680,9 +725,9 @@ export class FlowRuntime {
   }
 
   dispose() {
-    this.overlay?.removeEventListener('click', this._onOverlayClick);
-    this.overlay?.removeEventListener('change', this._onOverlayChange);
-    this.overlay?.removeEventListener('input', this._onOverlayInput);
+    this.eventRoot?.removeEventListener('click', this._onOverlayClick);
+    this.eventRoot?.removeEventListener('change', this._onOverlayChange);
+    this.eventRoot?.removeEventListener('input', this._onOverlayInput);
     for (const record of this.items.values()) {
       try {
         record.adapter.dispose?.();

@@ -1,0 +1,159 @@
+/* ============================================================
+   [FILE: custom/assets/html/start/style.css]
+   Стили стартового экрана (Shadow DOM пакета start).
+   Цвета берутся из переменных темы (custom/css/theme.css) —
+   меняйте их там или переопределяйте здесь.
+   ============================================================ */
+
+:host {
+  display: block;
+  width: 100%;
+  min-height: 100%;
+}
+
+.start-screen {
+  position: relative;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(18px, 4vw, 28px);
+  padding:
+    max(28px, env(safe-area-inset-top))
+    20px
+    calc(104px + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+  font-family: var(--ar-font-family, system-ui, -apple-system, "Segoe UI", sans-serif);
+  color: var(--ink, #2b2320);
+  text-align: center;
+  overflow: hidden;
+}
+
+.start-screen::before,
+.start-screen::after {
+  content: "";
+  position: absolute;
+  width: 260px;
+  height: 260px;
+  border-radius: 50%;
+  filter: blur(60px);
+  opacity: 0.45;
+  pointer-events: none;
+}
+.start-screen::before {
+  top: -90px;
+  left: -80px;
+  background: var(--accent, #b4653a);
+}
+.start-screen::after {
+  bottom: -110px;
+  right: -90px;
+  background: #ffd8b8;
+}
+
+.start-screen__logo {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: min(38vw, 150px);
+  max-height: 24vh;
+  height: auto;
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.start-screen__logo[hidden] {
+  display: none;
+}
+
+.start-screen__content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  width: min(360px, 100%);
+}
+
+.start-screen__title {
+  margin: 0;
+  font-size: clamp(1.7rem, 6vw, 2.3rem);
+  line-height: 1.15;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.start-screen__subtitle {
+  margin: 0;
+  font-size: clamp(0.95rem, 3.6vw, 1.05rem);
+  line-height: 1.45;
+  color: rgba(43, 35, 32, 0.72);
+}
+.start-screen__subtitle[hidden] {
+  display: none;
+}
+
+.start-screen__buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  margin-top: 8px;
+}
+.start-screen__buttons[hidden] {
+  display: none;
+}
+
+.start-screen__btn {
+  width: 100%;
+  min-height: 54px;
+  padding: 14px 22px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent, #b4653a);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 1.05rem;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  box-shadow: 0 10px 24px rgba(43, 35, 32, 0.18);
+  transition: transform 0.12s ease, box-shadow 0.2s ease, background 0.2s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.start-screen__btn:hover {
+  box-shadow: 0 12px 28px rgba(43, 35, 32, 0.24);
+}
+.start-screen__btn:active {
+  transform: scale(0.97);
+}
+.start-screen__btn:focus-visible {
+  outline: 2px solid var(--ink, #2b2320);
+  outline-offset: 3px;
+}
+
+/* Вторая кнопка (переход в AR) — контрастная тёмная; при желании
+   переопределяется через variant: 'primary' | 'secondary'. */
+.start-screen__btn[data-ar-target="ar"] {
+  background: var(--ink, #2b2320);
+}
+.start-screen__btn--primary {
+  background: var(--accent, #b4653a);
+}
+.start-screen__btn--secondary {
+  background: rgba(43, 35, 32, 0.1);
+  color: var(--ink, #2b2320);
+  box-shadow: none;
+}
+
+.start-screen__note {
+  margin: 4px 0 0;
+  font-size: 0.82rem;
+  line-height: 1.4;
+  color: rgba(43, 35, 32, 0.58);
+}
+.start-screen__note[hidden] {
+  display: none;
+}

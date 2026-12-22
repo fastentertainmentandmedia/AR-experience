@@ -437,3 +437,277 @@ export function normalizeScenarioConfig(rawConfig = {}) {
     legacy,
   };
 }
+
+// ============================================================
+// Экраны (новый многоэкранный сценарий):
+//   start   — стартовый экран с кнопками заказчика и privacy-тостом;
+//   content — сценарий 1: самостоятельный HTML-контент без камеры (page);
+//   ar      — сценарий 2: камера + трекинг (overlay, как раньше).
+//
+// Конфиг опционален: если секции screens нет (или screens.enabled === false),
+// приложение работает по старой схеме (интро-модалка → камера).
+// ============================================================
+
+const SCREEN_NAMES = new Set(['start', 'content', 'ar']);
+
+const DEFAULT_START_BUTTONS = [
+  { id: 'content', label: 'Кнопка 1', event: 'open', target: 'content' },
+  { id: 'ar', label: 'Кнопка 2', event: 'open', target: 'ar' },
+];
+
+function normalizeItemScreens(item) {
+  const raw = item?.config?.screens ?? item?.config?.screen;
+  if (raw === undefined || raw === null) return null;
+  const list = Array.isArray(raw) ? raw : [raw];
+  const out = [];
+  for (const value of list) {
+    const name = String(value ?? '').trim().toLowerCase();
+    if (!name) continue;
+    if (!SCREEN_NAMES.has(name)) {
+      console.warn(`[flow] элемент "${item.id}": неизвестный screen "${value}" — пропущен`);
+      continue;
+    }
+    if (!out.includes(name)) out.push(name);
+  }
+  return out.length > 0 ? out : null;
+}
+
+function flowDefinesEvent(rawFlow, eventName) {
+  if (!rawFlow) return false;
+  if (Array.isArray(rawFlow)) {
+    return rawFlow.some(
+      (rule) => rule && typeof rule === 'object' && toIdList(rule.on).includes(eventName)
+    );
+  }
+  if (typeof rawFlow !== 'object') return false;
+  if (hasOwn(rawFlow, eventName)) return true;
+  if (Array.isArray(rawFlow.rules)) {
+    return rawFlow.rules.some(
+      (rule) => rule && typeof rule === 'object' && toIdList(rule.on).includes(eventName)
+    );
+  }
+  return false;
+}
+
+function mergeFlow(defaults, userFlow) {
+  const merged = {};
+  for (const [name, steps] of Object.entries(defaults || {})) {
+    merged[name] = cloneValue(steps);
+  }
+  const collected = {};
+  collectFlow(userFlow, collected);
+  for (const [name, steps] of Object.entries(collected)) {
+    // Пользовательское правило события полностью заменяет дефолтное,
+    // чтобы не было двойного перехода/показа.
+    merged[name] = steps;
+  }
+  return merged;
+}
+
+function isStartButtonFor(button, screen) {
+  if (!button || typeof button !== 'object') return false;
+  const target = String(button.target ?? button.screen ?? button.action ?? '').toLowerCase();
+  if (target === screen) return true;
+  const id = String(button.id ?? '').toLowerCase();
+  if (id === screen || id === `${screen}Button`.toLowerCase()) return true;
+  const role = String(button.role ?? '').toLowerCase();
+  if (role === screen || role === `${screen}Button`.toLowerCase()) return true;
+  return false;
+}
+
+function defaultArHint(placementMode) {
+  if (placementMode === 'auto') return 'Наведите камеру на поверхность';
+  if (placementMode === 'tap') return 'Нажмите на поверхность, чтобы разместить объект';
+  return 'Наведите на метку';
+}
+
+/**
+ * Нормализовать секцию screens.
+ * @param {object} rawConfig — исходный APP_CONFIG
+ * @param {object} scenario  — результат normalizeScenarioConfig(rawConfig)
+ * @returns {object} { enabled: false } для старого формата либо
+ *   { enabled: true, start, content, ar, preload }
+ */
+export function normalizeScreensConfig(rawConfig = {}, scenario = null) {
+  const raw = rawConfig || {};
+  const rawScreens = raw.screens;
+  if (!rawScreens || typeof rawScreens !== 'object' || Array.isArray(rawScreens)) {
+    return { enabled: false };
+  }
+  if (rawScreens.enabled === false) return { enabled: false };
+
+  const base = scenario || normalizeScenarioConfig(raw);
+  const allItems = base.items || [];
+
+  const startCfg = rawScreens.start && typeof rawScreens.start === 'object'
+    ? rawScreens.start
+    : {};
+  const contentCfg = rawScreens.content && typeof rawScreens.content === 'object'
+    ? rawScreens.content
+    : {};
+  const arCfg = rawScreens.ar && typeof rawScreens.ar === 'object'
+    ? rawScreens.ar
+    : {};
+
+  const contentEnabled = contentCfg.enabled !== false;
+  const arEnabled = arCfg.enabled !== false;
+
+  // === Распределение элементов content по сценариям ===
+  const contentIds = new Set(
+    toIdList(contentCfg.items).map((id) => id.trim()).filter(Boolean)
+  );
+  const knownIds = new Set(allItems.map((item) => item.id));
+  for (const id of contentIds) {
+    if (!knownIds.has(id)) {
+      console.warn(`[flow] screens.content.items: элемент "${id}" не найден в content — пропущен`);
+    }
+  }
+
+  const contentItems = [];
+  const arItems = [];
+  for (const item of allItems) {
+    const declared = normalizeItemScreens(item);
+    const inContent = declared
+      ? declared.includes('content')
+      : contentIds.has(item.id);
+    const inAr = declared ? declared.includes('ar') : true;
+
+    if (contentEnabled && inContent) {
+      if (item.type === 'html') contentItems.push(item);
+      else {
+        console.warn(
+          `[flow] элемент "${item.id}" (${item.type}): сценарий content поддерживает только type 'html' — пропущен`
+        );
+      }
+    }
+    if (inAr) arItems.push(item);
+  }
+
+  // === AR-сценарий: flow из raw.flow, но дефолтный placed — только по AR-элементам ===
+  const arFlow = {};
+  for (const [name, steps] of Object.entries(base.flow || {})) {
+    arFlow[name] = cloneValue(steps);
+  }
+  if (!flowDefinesEvent(raw.flow, 'placed')) {
+    const arAutoIds = arItems.filter((item) => item.autoShow).map((item) => item.id);
+    arFlow.placed = arAutoIds.length > 0 ? [{ show: arAutoIds }] : [];
+  }
+
+  // === Сценарий 1 (content): page-режим, без камеры ===
+  const contentAutoIds = contentItems.map((item) => item.id);
+  const contentDefaults = {
+    'open:ar': [{ screen: 'ar' }],
+    'open:start': [{ screen: 'start' }],
+    'back:start': [{ screen: 'start' }],
+    'close:content': [{ screen: 'start' }],
+    enter: contentAutoIds.length > 0 ? [{ show: contentAutoIds }] : [],
+  };
+  const content = {
+    enabled: contentEnabled,
+    items: contentItems,
+    flow: mergeFlow(contentDefaults, contentCfg.flow),
+    actions: {
+      ...(base.actions || {}),
+      ...(contentCfg.actions && typeof contentCfg.actions === 'object' ? contentCfg.actions : {}),
+    },
+  };
+
+  // === AR-сценарий (сценарий 2) ===
+  const placementMode = raw.placement?.mode || 'tap';
+  const ar = {
+    enabled: arEnabled,
+    items: arItems,
+    flow: arFlow,
+    actions: {
+      ...(base.actions || {}),
+      ...(arCfg.actions && typeof arCfg.actions === 'object' ? arCfg.actions : {}),
+    },
+    hint: typeof arCfg.hint === 'string' && arCfg.hint.trim()
+      ? arCfg.hint
+      : defaultArHint(placementMode),
+    persistentHint: arCfg.persistentHint !== false,
+    showPlacedHint: arCfg.showPlacedHint === true,
+    backButton: arCfg.backButton !== false,
+    backTarget: typeof arCfg.backTarget === 'string' && arCfg.backTarget
+      ? arCfg.backTarget
+      : 'start',
+    backLabel: typeof arCfg.backLabel === 'string' && arCfg.backLabel
+      ? arCfg.backLabel
+      : '←',
+  };
+
+  // === Стартовый экран ===
+  const startData = startCfg.data && typeof startCfg.data === 'object' && !Array.isArray(startCfg.data)
+    ? cloneValue(startCfg.data)
+    : {};
+  const rawButtons = Array.isArray(startCfg.buttons)
+    ? startCfg.buttons
+    : (Array.isArray(startData.buttons) ? startData.buttons : null);
+  let buttons = (rawButtons || DEFAULT_START_BUTTONS).map((btn) => ({ ...btn }));
+  const showArButton = startCfg.showArButton !== false
+    && arEnabled
+    && arCfg.hideButtonOnStart !== true;
+  const showContentButton = startCfg.showContentButton !== false && contentEnabled;
+  if (!showArButton) buttons = buttons.filter((btn) => !isStartButtonFor(btn, 'ar'));
+  if (!showContentButton) buttons = buttons.filter((btn) => !isStartButtonFor(btn, 'content'));
+  startData.buttons = buttons;
+  startData.hideArButton = !showArButton;
+  startData.hideContentButton = !showContentButton;
+
+  const startFlow = mergeFlow({
+    'open:content': [{ screen: 'content' }],
+    'open:ar': [{ screen: 'ar' }],
+    'start:content': [{ screen: 'content' }],
+    'start:ar': [{ screen: 'ar' }],
+  }, startCfg.flow);
+
+  const privacyRaw = startCfg.privacy && typeof startCfg.privacy === 'object'
+    ? startCfg.privacy
+    : {};
+  const privacy = {
+    enabled: privacyRaw.enabled !== false,
+    text: typeof privacyRaw.text === 'string'
+      ? privacyRaw.text
+      : 'Оставаясь на сайте вы соглашаетесь с ',
+    linkText: typeof privacyRaw.linkText === 'string'
+      ? privacyRaw.linkText
+      : 'политикой конфиденциальности',
+    href: typeof privacyRaw.href === 'string' && privacyRaw.href
+      ? privacyRaw.href
+      : './privacy.html',
+    dismissible: privacyRaw.dismissible !== false,
+    dismissLabel: typeof privacyRaw.dismissLabel === 'string'
+      ? privacyRaw.dismissLabel
+      : 'Скрыть',
+    storageKey: typeof privacyRaw.storageKey === 'string' && privacyRaw.storageKey
+      ? privacyRaw.storageKey
+      : 'ar_privacy_toast_dismissed',
+  };
+
+  const start = {
+    template: startCfg.template === false ? null : (startCfg.template || 'start'),
+    data: startData,
+    flow: startFlow,
+    actions: {
+      ...(base.actions || {}),
+      ...(startCfg.actions && typeof startCfg.actions === 'object' ? startCfg.actions : {}),
+    },
+    privacy,
+  };
+
+  // === Фоновая предзагрузка ===
+  const rawPreload = rawScreens.preload;
+  let preload;
+  if (rawPreload === false) preload = { enabled: false };
+  else if (rawPreload && typeof rawPreload === 'object') {
+    preload = { enabled: rawPreload.enabled !== false, ...rawPreload };
+  } else preload = { enabled: true };
+
+  return {
+    enabled: true,
+    start,
+    content,
+    ar,
+    preload,
+  };
+}

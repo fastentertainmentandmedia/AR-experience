@@ -19,6 +19,12 @@ const PROJECT_ROOT = new URL('../../../', import.meta.url);
 const PACKAGE_ROOT = new URL('custom/assets/html/', PROJECT_ROOT);
 const LEGACY_ROOT = new URL('custom/js/content/', PROJECT_ROOT);
 
+// Мемоизация загруженных пакетов: один и тот же template (например,
+// 'promo', общий для сценария 1 и AR-сценария) запрашивается один раз,
+// а повторный вызов возвращает уже готовый результат. Это же использует
+// фоновая предзагрузка (preloadHtmlTemplates) после отрисовки старта.
+const templateCache = new Map();
+
 async function fetchText(url) {
   try {
     const response = await fetch(url);
@@ -170,10 +176,22 @@ async function loadLegacyModule(url) {
  *     html, styles, module, baseUrl, source
  *   }
  */
-export async function loadHtmlTemplate(template) {
+export function loadHtmlTemplate(template) {
   const raw = String(template ?? '').trim();
-  if (!raw) throw new Error('не задано имя HTML-шаблона');
+  if (!raw) return Promise.reject(new Error('не задано имя HTML-шаблона'));
 
+  const cached = templateCache.get(raw);
+  if (cached) return cached;
+
+  const promise = loadHtmlTemplateUncached(raw);
+  templateCache.set(raw, promise);
+  promise.catch(() => {
+    if (templateCache.get(raw) === promise) templateCache.delete(raw);
+  });
+  return promise;
+}
+
+async function loadHtmlTemplateUncached(raw) {
   const lower = raw.toLowerCase();
 
   if (lower.endsWith('.js')) {
@@ -212,6 +230,29 @@ export async function loadHtmlTemplate(template) {
       `и рабочего custom/js/content/${raw}.js`
     );
   }
+}
+
+/**
+ * Фоновая предзагрузка нескольких HTML-пакетов.
+ * Ошибки не пробрасываются: предзагрузка не должна ломать приложение,
+ * при реальном монтировании ошибка всплывёт в адаптере.
+ */
+export async function preloadHtmlTemplates(templates = []) {
+  const unique = [];
+  for (const value of templates) {
+    if (typeof value !== 'string') continue;
+    const raw = value.trim();
+    if (!raw || unique.includes(raw)) continue;
+    unique.push(raw);
+  }
+  await Promise.all(
+    unique.map((raw) =>
+      loadHtmlTemplate(raw).catch((err) => {
+        console.warn(`[content] предзагрузка шаблона "${raw}" не удалась:`, err);
+        return null;
+      })
+    )
+  );
 }
 
 const documentStyles = new Map();

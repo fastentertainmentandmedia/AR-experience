@@ -67,6 +67,30 @@ export const APP_CONFIG = {
       zOrder: 5,
       visible: false
     },
+    // Общий элемент для сценария 1 (страница без камеры) и AR-сценария
+    // (screens.content.items + flow dismiss:info → show promo).
+    promo: {
+      type: 'html',
+      template: 'promo',
+      data: {
+        badge: 'Промо',
+        title: 'Добро пожаловать!',
+        text: 'Этот блок открывается и как самостоятельная страница (Кнопка 1), и внутри AR-сценария (после закрытия подсказки о подарке).',
+        items: [
+          'Сценарий 1 работает без камеры',
+          'Сценарий 2 наводит камеру на метку',
+          'Карточка общая для обоих сценариев'
+        ],
+        actions: [
+          { label: 'Открыть в AR', event: 'open', target: 'ar' },
+          { label: 'Закрыть', event: 'dismiss', target: 'promo', variant: 'secondary' }
+        ]
+      },
+      follow: false,
+      at: { x: 0.5, y: 0.5 },
+      zOrder: 7,
+      visible: false
+    },
     gift: {
       type: 'model',
       path: './custom/assets/models/ball.glb',
@@ -85,7 +109,54 @@ export const APP_CONFIG = {
       { show: 'info' }
     ],
     'finish:gift': [{ hide: 'gift' }],
-    'dismiss:info': [{ hide: 'info' }]
+    'dismiss:info': [{ hide: 'info' }, { show: 'promo' }],
+    'dismiss:promo': [{ hide: 'promo' }]
+  },
+  // ===== Многоэкранный сценарий =====
+  // start (кнопки заказчика + privacy-тост) → content (сценарий 1, без камеры)
+  // или ar (сценарий 2, камера + трекинг). Чтобы отключить новый поток и
+  // вернуться к старой схеме «интро-модалка → камера», уберите секцию screens
+  // или укажите screens: { enabled: false }.
+  screens: {
+    start: {
+      template: 'start',
+      data: {
+        title: 'WebAR-сцена',
+        subtitle: 'Выберите, что хотите открыть',
+        buttons: [
+          { id: 'content', label: 'Кнопка 1', event: 'open', target: 'content' },
+          { id: 'ar', label: 'Кнопка 2', event: 'open', target: 'ar' }
+        ]
+      },
+      privacy: {
+        enabled: true,
+        href: './privacy.html',
+        dismissible: true
+      }
+      // flow: { ... } — можно переопределить переходы open:content / open:ar.
+    },
+    content: {
+      enabled: true,
+      items: ['promo'],
+      // Правила для сценария 1. Дефолтные open:ar / back:start / close:content
+      // и авто-показ enter уже добавлены; здесь — только специфичные.
+      flow: {
+        'dismiss:promo': [{ screen: 'start' }]
+      }
+    },
+    ar: {
+      enabled: true,
+      hint: 'Наведите на метку',
+      // showArButton: false / hideButtonOnStart: true — скрыть «Кнопку 2».
+      // enabled: false — полностью отключить AR-сценарий (кнопка скроется сама).
+      backButton: true,
+      backTarget: 'start'
+    },
+    preload: {
+      enabled: true,
+      respectSaveData: true,
+      respectSlowNetwork: true
+    }
   },
   actions: {},
   shadow: { enabled: false, size: 0.8 },

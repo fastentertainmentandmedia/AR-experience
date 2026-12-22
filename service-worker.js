@@ -19,7 +19,7 @@
 // может один раз отдать старую статику из кэша.
 // ============================================================
 
-const SW_VERSION = 'v22';
+const SW_VERSION = 'v23';
 const CACHE_PREFIX = 'ar-experience';
 const SHELL_CACHE = `${CACHE_PREFIX}-shell-${SW_VERSION}`;
 const OPENCV_CACHE = `${CACHE_PREFIX}-opencv-${SW_VERSION}`;

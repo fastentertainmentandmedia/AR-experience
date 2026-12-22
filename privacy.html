@@ -124,7 +124,9 @@
     if (window.history.length > 1 && cameFromSameOrigin) {
       window.history.back();
     } else {
-      window.location.href = '/';
+      // Относительный путь: работает и на GitHub Pages в подпапке (/AR-experience/).
+      var base = new URL('./', window.location.href).href;
+      window.location.href = base;
     }
   });
 })();

@@ -59,6 +59,7 @@ export class PlacementManager {
     setStatus,
     showHint,
     trackGoal,
+    showPlacedHint = true,
   }) {
     this.appConfig = appConfig || {};
     this.scene = scene;
@@ -70,6 +71,9 @@ export class PlacementManager {
     this.setStatus = typeof setStatus === 'function' ? setStatus : () => {};
     this.showHint = typeof showHint === 'function' ? showHint : () => {};
     this.trackGoal = typeof trackGoal === 'function' ? trackGoal : () => {};
+    // В новом AR-сценарии подсказка «Наведите на метку» живёт до распознавания,
+    // поэтому transient-хинт «Объект размещён…» после placed не показываем.
+    this.showPlacedHint = showPlacedHint !== false;
 
     const placementCfg = this.appConfig.placement || {};
     this.mode = placementCfg.mode || 'tap';
@@ -247,11 +251,13 @@ export class PlacementManager {
     });
 
     this.setStatus('Отслеживание активно', 'ok');
-    const prefix = source === 'marker' ? 'Метка найдена. ' : '';
-    this.showHint(
-      `${prefix}Объект размещён. Точек: ${res.points}. Медленно двигайте камерой.`,
-      3000
-    );
+    if (this.showPlacedHint) {
+      const prefix = source === 'marker' ? 'Метка найдена. ' : '';
+      this.showHint(
+        `${prefix}Объект размещён. Точек: ${res.points}. Медленно двигайте камерой.`,
+        3000
+      );
+    }
     this.trackGoal(
       source === 'marker'
         ? 'object_placed_marker'

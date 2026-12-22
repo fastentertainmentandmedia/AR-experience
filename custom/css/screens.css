@@ -1,0 +1,47 @@
+/* ============================================================
+   [FILE: custom/css/screens.css]
+   Оформление многоэкранного сценария: фон стартового экрана,
+   privacy-тост, кнопка выхода из AR, сообщения об ошибках.
+   Меняйте цвета/тени здесь под фирменный стиль заказчика.
+   ============================================================ */
+
+#screen-start {
+  background: linear-gradient(160deg, #faf7f2 0%, #f1e7da 100%);
+}
+
+#screen-content {
+  background: var(--bg);
+}
+
+.ar-back-btn {
+  background: rgba(18, 17, 36, 0.62);
+  color: #ffffff;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+.ar-back-btn:focus-visible {
+  outline: 2px solid #ffd8b8;
+  outline-offset: 2px;
+}
+
+.privacy-toast {
+  background: rgba(18, 17, 36, 0.92);
+  color: #ffffff;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+.privacy-toast__text a {
+  color: #ffd8b8;
+  text-decoration: underline;
+}
+.privacy-toast__close {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+}
+
+.app-message {
+  background: rgba(18, 17, 36, 0.94);
+  color: #ffffff;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+}
