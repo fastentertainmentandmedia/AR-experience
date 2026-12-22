@@ -61,7 +61,7 @@ export const APP_CONFIG = {
         text: 'Вы нашли подарок!',
         actions: [{ label: 'Закрыть', event: 'dismiss' }]
       },
-      attach: 'anchor',
+      attach: 'screen',
       anchorHeight: 0.45,
       offset: { x: 0, y: -10 },
       zOrder: 5,
