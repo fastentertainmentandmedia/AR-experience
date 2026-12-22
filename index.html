@@ -27,6 +27,19 @@
     }
   }
   </script>
+  <link rel="preconnect" href="https://unpkg.com" crossorigin />
+
+  <!-- ===== OpenCV.js slim (трекинг поверхности) =====
+       Стартует прямо при разборе HTML — параллельно загрузке Three.js
+       и модулей приложения. Загрузчик мемоизирован, поэтому вызов в
+       app.js просто ждёт тот же Promise. -->
+  <link rel="modulepreload" href="./common/js/opencv-loader.js" />
+  <script type="module">
+    import { loadOpenCV } from './common/js/opencv-loader.js';
+    loadOpenCV().catch(() => {
+      /* ошибка уже залогирована в opencv-loader.js */
+    });
+  </script>
 
   <!-- ===== GoatCounter: локальный count.js, endpoint из config.json ===== -->
   <script async src="./common/vendor/count.js"></script>

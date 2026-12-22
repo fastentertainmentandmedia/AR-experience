@@ -156,6 +156,29 @@ export async function loadModels(config) {
 
   const instances = [];
 
+  // Параллельная предзагрузка уникальных моделей/текстур: цикл сборки ниже
+  // последовательный, но кэши loadGltf/loadTexture дедуплицируют пути,
+  // поэтому файлы качаются одновременно, а не по очереди.
+  const prefetchTasks = [];
+  const seenModelPaths = new Set();
+  const seenImagePaths = new Set();
+  for (const cfg of modelsConfig) {
+    const p = cfg.path;
+    if (!p) continue;
+    if (cfg.type === 'image') {
+      if (!seenImagePaths.has(p)) {
+        seenImagePaths.add(p);
+        prefetchTasks.push(loadTexture(p));
+      }
+    } else if (!seenModelPaths.has(p)) {
+      seenModelPaths.add(p);
+      prefetchTasks.push(loadGltf(p));
+    }
+  }
+  if (prefetchTasks.length > 0) {
+    await Promise.allSettled(prefetchTasks);
+  }
+
   for (const cfg of modelsConfig) {
     const type = cfg.type === 'image' ? 'image' : 'model';
     const scale = cfg.scale ?? 1;

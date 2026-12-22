@@ -69,7 +69,7 @@ export const APP_CONFIG = {
     },
     gift: {
       type: 'model',
-      path: './custom/assets/models/gift.glb',
+      path: './custom/assets/models/ball.glb',
       scale: 0.24,
       animation: 'giftBox',
       offset: { x: 0.32, y: -0.56, z: 0 },

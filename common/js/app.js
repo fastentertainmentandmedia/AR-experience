@@ -80,7 +80,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (client !== 'direct') setClient(client);
   });
 
-  // === OpenCV грузится на экране загрузки, до интро и камеры ===
+  // === OpenCV уже стартовал в <head> (параллельно Three.js) ===
+  // loadOpenCV() мемоизирован: здесь просто ждём тот же Promise.
   const openCvPromise = loadOpenCV().catch((err) => {
     console.warn('[app] OpenCV не загружен:', err);
   });
@@ -278,9 +279,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
-  // Видео: адаптеры создаём сразу, а предзагрузку первых кадров
-  // запускаем best-effort, чтобы к показу ролик уже был готов.
-  const videoPreloadPromises = [];
+  // Видео: адаптеры создаём сразу, а загрузку первых кадров запускаем
+  // в фоне (best-effort). Интро и камеру она не блокирует.
   for (const item of scenario.items.filter((it) => it.type === 'video')) {
     try {
       const adapter = await createVideoAdapter({
@@ -294,31 +294,21 @@ document.addEventListener('DOMContentLoaded', async () => {
       runtime.registerItem(adapter);
 
       // Явный preload: 'none'/'metadata' уважаем; по умолчанию (или 'auto')
-      // догружаем первые кадры, чтобы show() не ждал сеть.
+      // догружаем первые кадры в фоне, чтобы show() не ждал сеть.
+      const videoEl = adapter.video;
       if (
-        adapter.video?.src &&
+        videoEl?.src &&
         item.config?.preload !== 'none' &&
         item.config?.preload !== 'metadata'
       ) {
-        adapter.video.preload = 'auto';
-        videoPreloadPromises.push(
-          new Promise((resolve) => {
-            const videoEl = adapter.video;
-            const done = () => {
-              videoEl.removeEventListener('loadeddata', done);
-              videoEl.removeEventListener('canplay', done);
-              videoEl.removeEventListener('error', done);
-              resolve();
-            };
-            if (videoEl.readyState >= 2 /* HAVE_CURRENT_DATA */) {
-              resolve();
-              return;
-            }
-            videoEl.addEventListener('loadeddata', done, { once: true });
-            videoEl.addEventListener('canplay', done, { once: true });
-            videoEl.addEventListener('error', done, { once: true });
-          })
-        );
+        videoEl.preload = 'auto';
+        if (videoEl.readyState === 0) {
+          try {
+            videoEl.load();
+          } catch {
+            /* noop */
+          }
+        }
       }
     } catch (err) {
       console.error(`[app] видео "${item.id}" не подключено:`, err);
@@ -623,18 +613,21 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   // === Ожидание ресурсов и скрытие экрана загрузки ===
-  // OpenCV и config.json стартовали сразу при показе экрана загрузки;
-  // адаптеры контента (модели, HTML, видео, шейдеры) уже загружены выше,
-  // видео best-effort догружает первые кадры. Ошибка отдельного ресурса
-  // не блокирует переход к интро; зависшие запросы ограничены таймаутом.
+  // OpenCV стартовал в <head> параллельно Three.js, config.json — фоновый.
+  // Адаптеры контента (модели, HTML, шейдеры) уже загружены выше, видео
+  // догружается в фоне. Ошибка/зависание отдельного ресурса не блокирует
+  // переход к интро; общий предохранитель — таймаут.
   const BOOT_WAIT_TIMEOUT_MS = 30000;
   await Promise.race([
-    Promise.allSettled([appCfgPromise, openCvPromise, ...videoPreloadPromises]),
+    Promise.allSettled([appCfgPromise, openCvPromise]),
     new Promise((resolve) => setTimeout(resolve, BOOT_WAIT_TIMEOUT_MS)),
   ]);
-  await loadingScreen.hide();
 
   // === Интро-модалка с privacy.html (после экрана загрузки) ===
+  // Запускаем fade-out и показываем интро одновременно: экран загрузки
+  // лежит поверх (z-index 200) и в .is-hiding не перехватывает клики.
+  const hidePromise = loadingScreen.hide();
+
   const introCfg = { ...(APP_CONFIG.intro || {}) };
   if (placementMode === 'auto' && introCfg.autoText) {
     introCfg.text = introCfg.autoText;
@@ -654,6 +647,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (!introResult.shown) {
     startCameraFlow();
   }
+
+  await hidePromise;
 
   // === Публичные ссылки для отладки ===
   const legacyCarouselId = scenario.legacy?.carouselId || null;
