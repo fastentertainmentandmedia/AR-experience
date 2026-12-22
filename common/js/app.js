@@ -18,7 +18,7 @@ import { APP_CONFIG } from '../../custom/js/config.js';
 import { CameraManager } from './camera-manager.js';
 import { ARScene } from './ar-scene.js';
 import { SurfaceTracker } from './tracking/surface-tracker.js';
-import { initCameraControls } from './camera-controls.js';
+import { loadOpenCV } from './opencv-loader.js';
 import { initIntroModal } from './intro-modal.js';
 import { setCounterId, setClient, getClient, trackGoal } from './analytics.js';
 import { normalizeScenarioConfig } from './flow/normalize-config.js';
@@ -82,7 +82,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   const cvcanvas = document.getElementById('cvcanvas');
   const debugcanvas = document.getElementById('debugcanvas');
   const overlay = document.getElementById('ar-overlay');
-  const cameraSwitchBtn = document.getElementById('cameraSwitchBtn');
   const statusEl = document.getElementById('status');
   const hintEl = document.getElementById('hint');
   const toolsEl = document.getElementById('tools');
@@ -119,9 +118,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     shadow: APP_CONFIG.shadow || {},
   });
 
-  // === Камера ===
+  // === Камера (всегда основная/задняя, без выбора и переключения) ===
   const cameraManager = new CameraManager(video, cvcanvas, {
-    facingMode: APP_CONFIG.camera?.facingMode ?? 'environment',
     targetWidth: APP_CONFIG.camera?.cvWidth ?? 640,
     targetHeight: APP_CONFIG.camera?.cvHeight ?? 480,
   });
@@ -317,13 +315,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   // старый фильтр камеры), показывается сразу после регистрации адаптеров.
   if (runtime.hasHandler('start')) emitFlow('start', { source: 'init' });
 
-  // === Тень/контент при сбросе размещения ===
-  function resetPlacementVisuals() {
-    scene.removeObject();
-    placementManager.reset();
-    return runtime.reset();
-  }
-
   function getPlacementPrompt() {
     if (placementMode === 'auto') {
       return {
@@ -345,30 +336,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       short: 'Нажмите на поверхность, чтобы разместить объект',
     };
   }
-
-  // === Обработка переключения камеры ===
-  async function handleCameraSwitched() {
-    tracker.reset();
-    await resetPlacementVisuals();
-    if (runtime.hasHandler('start')) emitFlow('start', { source: 'camera-switch' });
-    placementManager.armInitial();
-    filterManager.refreshAspects();
-    const prompt = getPlacementPrompt();
-    setStatus(prompt.status, 'warn');
-    showHint(`Камера переключена. ${prompt.short}`, 2600);
-    trackGoal('camera_switched');
-  }
-
-  const cameraControls = initCameraControls({
-    cameraManager,
-    switchButton: cameraSwitchBtn,
-    onCameraSwitched: handleCameraSwitched,
-    onHint: showHint,
-    onError: (err) => {
-      console.error('[app] camera controls error:', err);
-      setStatus('Ошибка камеры', 'error');
-    },
-  });
 
   /**
    * Найти id элемента сценария по инстансу 3D-модели.
@@ -509,7 +476,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       `Last flow events: ${
         runtime.eventLog.slice(-5).map((e) => `${e.event}${e.handled ? '' : ' (unhandled)'}`).join('; ') || 'none'
       }`,
-      `Camera: ${JSON.stringify(cameraControls.getCameraState())}`,
+      `Camera: ${JSON.stringify(cameraManager.getCameraState())}`,
     ].join('\n');
     const ok = await debug.copyToClipboard(extra);
     showHint(
@@ -583,14 +550,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (startFlowCalled || starting) return;
     starting = true;
     try {
+      // Сначала получаем разрешение и включаем основную камеру.
       await cameraManager.start();
+
+      // OpenCV грузим после получения разрешения на камеру и параллельно
+      // с рендером: первый экран и интро не ждут ~2 МБ WASM.
+      loadOpenCV().catch(() => {
+        /* ошибка уже залогирована в opencv-loader.js */
+      });
+
       await setupBackgroundRenderer();
 
       tracker.reset();
       placementManager.armInitial();
-
-      // Кнопка переключения камеры доступна для любой камеры (основной и фронтальной).
-      if (cameraSwitchBtn) cameraSwitchBtn.hidden = false;
 
       const prompt = getPlacementPrompt();
       setStatus(prompt.status, 'warn');
@@ -641,7 +613,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     scene,
     tracker,
     cameraManager,
-    cameraControls,
     debug,
     runtime,
     scenario,

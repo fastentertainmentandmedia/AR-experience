@@ -86,12 +86,8 @@
   pointer-events: auto;
 }
 
-/* HUD и кнопки — выше оверлея */
+/* HUD и подсказка — выше оверлея */
 #hud,
 #hint {
   z-index: 45;
-}
-
-.shutter-btn {
-  z-index: 50;
 }

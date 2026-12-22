@@ -8,7 +8,7 @@ export const APP_CONFIG = {
     markerText: 'Наведите камеру на метку',
     button: 'ОК'
   },
-  camera: { facingMode: 'environment', cvWidth: 640, cvHeight: 480 },
+  camera: { cvWidth: 640, cvHeight: 480 },
   placement: {
     mode: 'marker',
     allowTap: false,

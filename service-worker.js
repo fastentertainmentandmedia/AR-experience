@@ -2,7 +2,8 @@
 // [FILE: service-worker.js]
 // Кэш для повторных заходов:
 //   - opencv.js / opencv_js.wasm и Draco-декодер — cache-first
-//     (immutable-путь с версией);
+//     (immutable-путь с версией): кэшируются лениво при первом
+//     запросе, поэтому первый визит не скачивает их лишний раз;
 //   - остальная статика приложения (JS/CSS/модели/картинки) —
 //     network-first с фолбэком в кэш: после деплоя пользователь
 //     получает актуальные файлы, а не старые из кэша;
@@ -15,7 +16,7 @@
 // кэши удаляются на activate.
 // ============================================================
 
-const SW_VERSION = 'v18';
+const SW_VERSION = 'v19';
 const CACHE_PREFIX = 'ar-experience';
 const SHELL_CACHE = `${CACHE_PREFIX}-shell-${SW_VERSION}`;
 const OPENCV_CACHE = `${CACHE_PREFIX}-opencv-${SW_VERSION}`;
@@ -23,44 +24,21 @@ const DRACO_CACHE = `${CACHE_PREFIX}-draco-${SW_VERSION}`;
 const STATIC_CACHE = `${CACHE_PREFIX}-static-${SW_VERSION}`;
 
 const PRECACHE_PATHS = ['./index.html', './privacy.html'];
-const OPENCV_PRECACHE_PATHS = [
-  './common/vendor/opencv/4.10.0-slim-2/opencv.js',
-  './common/vendor/opencv/4.10.0-slim-2/opencv_js.wasm',
-];
-const DRACO_PRECACHE_PATHS = [
-  './common/vendor/draco/1.5.6/draco_decoder.js',
-  './common/vendor/draco/1.5.6/draco_decoder.wasm',
-  './common/vendor/draco/1.5.6/draco_wasm_wrapper.js',
-];
 const INDEX_URL = new URL('./index.html', self.registration.scope).href;
 
 const OPENCV_RE = /\/common\/vendor\/opencv\/[^/]+\/(?:opencv\.js|opencv_js\.wasm)$/;
 const DRACO_RE = /\/common\/vendor\/draco\/[^/]+\/(?:draco_decoder\.js|draco_decoder\.wasm|draco_wasm_wrapper\.js)$/;
 
-async function precacheImmutable(cacheName, paths) {
-  const cache = await caches.open(cacheName);
-  await Promise.all(
-    paths.map((p) => {
-      const url = new URL(p, self.registration.scope).href;
-      return cache.add(url).catch((err) => {
-        console.warn(`[sw] precache failed (${cacheName}):`, url, err);
-      });
-    })
-  );
-}
-
 self.addEventListener('install', (event) => {
   event.waitUntil(
     (async () => {
+      // В install кладём только shell (HTML). OpenCV/WASM и Draco не
+      // precache-им: они закэшируются лениво при первом реальном запросе
+      // (cache-first), чтобы не дублировать загрузку на первом визите.
       const shell = await caches.open(SHELL_CACHE);
       await shell
         .addAll(PRECACHE_PATHS.map((p) => new URL(p, self.registration.scope).href))
         .catch((err) => console.warn('[sw] shell precache failed:', err));
-
-      // OpenCV и Draco — отдельные immutable-кэши: повторный заход
-      // (включая офлайн) не зависит от HTTP-кэша браузера и внешнего CDN.
-      await precacheImmutable(OPENCV_CACHE, OPENCV_PRECACHE_PATHS);
-      await precacheImmutable(DRACO_CACHE, DRACO_PRECACHE_PATHS);
 
       await self.skipWaiting();
     })()
@@ -163,6 +141,7 @@ self.addEventListener('fetch', (event) => {
   }
 
   // Immutable vendor: версия в пути, содержимое не меняется.
+  // Кэшируем лениво при первом запросе (cache-first).
   if (OPENCV_RE.test(url.pathname)) {
     event.respondWith(cacheFirst(request, OPENCV_CACHE));
     return;

@@ -9,7 +9,6 @@
   <!-- ===== Common CSS ===== -->
   <link rel="stylesheet" href="./common/css/base.css" />
   <link rel="stylesheet" href="./common/css/layout.css" />
-  <link rel="stylesheet" href="./common/css/camera-buttons.css" />
   <link rel="stylesheet" href="./common/css/hud.css" />
   <link rel="stylesheet" href="./common/css/position-debug.css" />
 
@@ -26,16 +25,6 @@
       "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
     }
   }
-  </script>
-
-  <!-- ===== OpenCV.js slim (трекинг поверхности) =====
-       Загружается локально из common/vendor/opencv/4.10.0-slim-2/.
-       WASM — отдельный файл, компилируется streaming-ом. -->
-  <script type="module">
-    import { loadOpenCV } from './common/js/opencv-loader.js';
-    loadOpenCV().catch(() => {
-      /* ошибка уже залогирована в opencv-loader.js */
-    });
   </script>
 
   <!-- ===== GoatCounter: локальный count.js, endpoint из config.json ===== -->
@@ -70,27 +59,6 @@
 
     <!-- Всплывающая подсказка -->
     <div id="hint"></div>
-
-    <!-- Кнопка переключения камеры (появляется после запуска камеры) -->
-    <button
-      id="cameraSwitchBtn"
-      class="shutter-btn camera-switch-btn"
-      hidden
-      type="button"
-      aria-label="Переключить камеру"
-      title="Переключить камеру"
-    >
-      <svg viewBox="0 0 24 24" width="25" height="25" aria-hidden="true">
-        <path
-          d="M20 7v5h-5M4 17v-5h5M5.5 9a7 7 0 0 1 11.8-2L20 12M4 12l2.7 5a7 7 0 0 0 11.8-2"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        />
-      </svg>
-    </button>
   </div>
 
   <!-- ===== Стартовая модалка с ссылкой на privacy.html ===== -->
@@ -112,7 +80,7 @@
   <!-- Точка входа -->
   <script type="module" src="./common/js/app.js"></script>
 
-  <!-- Service worker: повторные заходы (кэш OpenCV/WASM и статики) -->
+  <!-- Service worker: повторные заходы (кэш статики, OpenCV/WASM и Draco) -->
   <script type="module" src="./common/js/sw-register.js"></script>
 
   <!-- DEBUG: раскомментировать для lil-gui. В продакшене — закомментировано. -->

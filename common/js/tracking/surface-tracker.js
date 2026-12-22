@@ -253,7 +253,7 @@ export class SurfaceTracker {
     this.lastDebugNext = [];
   }
 
-  /** Сброс при смене камеры / остановке. */
+  /** Сброс при остановке. */
   reset() {
     this.remove();
   }

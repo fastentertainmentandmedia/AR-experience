@@ -231,7 +231,7 @@ export class FlowRuntime {
     return task;
   }
 
-  /** Скрыть все элементы и сбросить состояние (например, при смене камеры). */
+  /** Скрыть все элементы и сбросить состояние. */
   reset() {
     const ctx = { eventName: 'reset', payload: {} };
     const task = this._queue.then(async () => {
