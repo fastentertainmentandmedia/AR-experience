@@ -5,7 +5,8 @@
 //
 // Разметка (#loadingScreen) уже есть в index.html, поэтому экран
 // виден сразу при отрисовке страницы. Здесь применяются настройки
-// из APP_CONFIG.loading (картинка/текст) и плавное скрытие.
+// из APP_CONFIG.loading (картинка/текст), плавное скрытие и повторный
+// показ (например, «Готовим камеру…», если OpenCV ещё не готов).
 // Внешний вид и CSS-анимации — в custom/css/loading-screen.css.
 // ============================================================
 
@@ -18,7 +19,9 @@ export function initLoadingScreen({ config = null } = {}) {
     return {
       element: null,
       hide: () => Promise.resolve(),
+      show: () => {},
       setText: () => {},
+      isVisible: () => false,
     };
   }
 
@@ -32,7 +35,9 @@ export function initLoadingScreen({ config = null } = {}) {
     return {
       element,
       hide: () => Promise.resolve(),
+      show: () => {},
       setText: () => {},
+      isVisible: () => false,
     };
   }
 
@@ -66,7 +71,22 @@ export function initLoadingScreen({ config = null } = {}) {
     }
   }
 
-  let hidden = false;
+  let visible = true;
+  // Номер текущего hide-цикла: show() увеличивает его, чтобы
+  // запоздавший finish от прошлого hide() не спрятал экран.
+  let hideToken = 0;
+
+  /**
+   * Показать экран загрузки (в т.ч. повторно после скрытия).
+   * Отменяет незавершённый fade-out.
+   */
+  function show(text) {
+    if (text !== undefined) setText(text);
+    hideToken++;
+    element.classList.remove('is-hiding');
+    element.hidden = false;
+    visible = true;
+  }
 
   /**
    * Плавно скрыть экран загрузки.
@@ -75,8 +95,9 @@ export function initLoadingScreen({ config = null } = {}) {
    * @returns {Promise<void>}
    */
   function hide() {
-    if (hidden) return Promise.resolve();
-    hidden = true;
+    if (!visible) return Promise.resolve();
+    visible = false;
+    const token = ++hideToken;
 
     return new Promise((resolve) => {
       let finished = false;
@@ -84,6 +105,11 @@ export function initLoadingScreen({ config = null } = {}) {
         if (finished) return;
         finished = true;
         element.removeEventListener('transitionend', onTransitionEnd);
+        if (token !== hideToken) {
+          // Пока шёл fade-out, экран успели показать снова.
+          resolve();
+          return;
+        }
         element.classList.remove('is-hiding');
         element.hidden = true;
         resolve();
@@ -93,14 +119,22 @@ export function initLoadingScreen({ config = null } = {}) {
       };
 
       element.addEventListener('transitionend', onTransitionEnd);
-      // requestedAnimationFrame, чтобы класс точно применился после
+      // requestAnimationFrame, чтобы класс точно применился после
       // первичной отрисовки, и CSS-переход сработал.
-      requestAnimationFrame(() => element.classList.add('is-hiding'));
+      requestAnimationFrame(() => {
+        if (token === hideToken) element.classList.add('is-hiding');
+      });
       // Фолбэк: если анимации отключены (prefers-reduced-motion) или
       // transitionend не пришёл — скрываем по таймеру.
       setTimeout(finish, HIDE_FALLBACK_MS);
     });
   }
 
-  return { element, hide, setText };
+  return {
+    element,
+    hide,
+    show,
+    setText,
+    isVisible: () => visible,
+  };
 }

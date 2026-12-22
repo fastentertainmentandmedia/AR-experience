@@ -29,11 +29,6 @@ async function fetchText(url) {
   }
 }
 
-async function fetchExists(url) {
-  const text = await fetchText(url);
-  return text !== null;
-}
-
 function shouldResolveUrl(value) {
   const raw = String(value || '').trim();
   if (!raw) return false;
@@ -120,17 +115,21 @@ function resolveTemplateUrls(html, templateUrl) {
 
 async function loadPackage({ baseUrl, templateUrl }) {
   const htmlUrl = templateUrl || new URL('template.html', baseUrl).href;
-  const html = await fetchText(htmlUrl);
-  if (html === null) return null;
-
   const resolvedBase = new URL('./', htmlUrl);
   const styleUrl = new URL('style.css', resolvedBase).href;
   const scriptUrl = new URL('content.js', resolvedBase).href;
 
-  const [hasStyle, hasScript] = await Promise.all([
-    fetchExists(styleUrl),
-    fetchExists(scriptUrl),
+  // Шаблон, стили и скрипт запрашиваем одной волной (раньше style/script
+  // ждали ответа по template.html — лишний RTT на старте).
+  const [html, styleText, scriptText] = await Promise.all([
+    fetchText(htmlUrl),
+    fetchText(styleUrl),
+    fetchText(scriptUrl),
   ]);
+  if (html === null) return null;
+
+  const hasStyle = styleText !== null;
+  const hasScript = scriptText !== null;
 
   let module = null;
   if (hasScript) {

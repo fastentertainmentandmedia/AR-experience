@@ -6,10 +6,10 @@
 //     запросе, поэтому первый визит не скачивает их лишний раз;
 //   - остальная статика приложения (JS/CSS/модели/картинки) —
 //     stale-while-revalidate: повторные заходы мгновенные из кэша,
-//     обновление уходит в сеть в фоне;
+//     обновление уходит в сеть в фоне (включая custom/js/config.js —
+//     он статический импорт app.js и не должен ждать сеть на старте);
 //   - index.html — network-first с офлайн-фолбэком;
-//   - config.json и custom/js/config.js — network-first, чтобы конфиг
-//     и счётчики не залипали в кэше.
+//   - config.json — network-first, чтобы счётчики не залипали в кэше.
 //
 // Работает и на GitHub Pages в подпапке (/AR-experience/), и на
 // собственном домене за CDN: все URL разрешаются от scope воркера.
@@ -19,7 +19,7 @@
 // может один раз отдать старую статику из кэша.
 // ============================================================
 
-const SW_VERSION = 'v21';
+const SW_VERSION = 'v22';
 const CACHE_PREFIX = 'ar-experience';
 const SHELL_CACHE = `${CACHE_PREFIX}-shell-${SW_VERSION}`;
 const OPENCV_CACHE = `${CACHE_PREFIX}-opencv-${SW_VERSION}`;
@@ -32,7 +32,6 @@ const INDEX_URL = new URL('./index.html', self.registration.scope).href;
 const OPENCV_RE = /\/common\/vendor\/opencv\/[^/]+\/(?:opencv\.js|opencv_js\.wasm)$/;
 const DRACO_RE = /\/common\/vendor\/draco\/[^/]+\/(?:draco_decoder\.js|draco_decoder\.wasm|draco_wasm_wrapper\.js)$/;
 const CONFIG_RE = /\/config\.json$/;
-const APP_CONFIG_RE = /\/custom\/js\/config\.js$/;
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -175,8 +174,8 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Конфиг — всегда свежий (с офлайн-фолбэком в кэш).
-  if (CONFIG_RE.test(url.pathname) || APP_CONFIG_RE.test(url.pathname)) {
+  // config.json — всегда свежий (с офлайн-фолбэком в кэш).
+  if (CONFIG_RE.test(url.pathname)) {
     event.respondWith(networkFirst(request, STATIC_CACHE));
     return;
   }

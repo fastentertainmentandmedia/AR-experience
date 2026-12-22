@@ -27,11 +27,9 @@ import { FlowRuntime } from './flow/flow-runtime.js';
 import { createModelAdapters } from './content/model-adapter.js';
 import { createEffectAdapter } from './content/effect-adapter.js';
 import { createHtmlAdapter } from './content/html-adapter.js';
-import { createVideoAdapter } from './content/video-adapter.js';
 import { createFilterManager, createFilterAdapter } from './content/filter-manager.js';
 import { PlacementManager } from './placement/placement-manager.js';
 import { DebugOverlay } from './debug-overlay.js';
-import { initPositionDebug } from './position-debug.js';
 import { cvToCss } from './screen-mapping.js';
 
 async function loadAppConfig() {
@@ -73,7 +71,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const loadingScreen = initLoadingScreen({ config: APP_CONFIG.loading });
 
   // === Счётчики аналитики из config.json (не блокируют загрузку) ===
-  const appCfgPromise = loadAppConfig().then((appCfg) => {
+  loadAppConfig().then((appCfg) => {
     if (appCfg.yandexMetrikaId) setCounterId(appCfg.yandexMetrikaId);
     syncGoatCounterEndpoint(appCfg);
     const client = getClient();
@@ -236,6 +234,23 @@ document.addEventListener('DOMContentLoaded', async () => {
   let models = [];
   let primaryOverlayEffect = null;
 
+  // 3D-модели/изображения стартуют сразу, параллельно эффектам, HTML и
+  // фильтрам: тяжёлые .glb качаются одновременно, а регистрация ниже идёт
+  // в прежнем порядке (effect -> filter -> html -> video -> model).
+  // Промис сразу оборачиваем в settled-результат, чтобы ошибка не стала
+  // unhandled rejection до момента await.
+  const modelItems = scenario.items.filter(
+    (it) => it.type === 'model' || it.type === 'image'
+  );
+  const modelAdaptersPromise = createModelAdapters({
+    items: modelItems,
+    scene,
+    emit: emitFlow,
+  }).then(
+    (adapters) => ({ adapters }),
+    (err) => ({ err })
+  );
+
   // Шейдер-эффекты на поверхности
   for (const item of scenario.items.filter((it) => it.type === 'effect')) {
     try {
@@ -279,64 +294,72 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
-  // Видео: адаптеры создаём сразу, а загрузку первых кадров запускаем
-  // в фоне (best-effort). Интро и камеру она не блокирует.
-  for (const item of scenario.items.filter((it) => it.type === 'video')) {
+  // Видео: адаптер подключается динамически, только если в сценарии есть
+  // видео (не тянем ~27 КБ модулей шейдера/анимации на старте без нужды).
+  // Загрузка первых кадров — в фоне (best-effort), интро не блокирует.
+  const videoItems = scenario.items.filter((it) => it.type === 'video');
+  if (videoItems.length > 0) {
+    let createVideoAdapter = null;
     try {
-      const adapter = await createVideoAdapter({
-        item,
-        overlay,
-        container,
-        scene,
-        emit: emitFlow,
-        hasTapHandler: (id) => runtime.hasHandler(`tap:${id}`),
-      });
-      runtime.registerItem(adapter);
+      ({ createVideoAdapter } = await import('./content/video-adapter.js'));
+    } catch (err) {
+      console.error('[app] видео-адаптер не загружен:', err);
+    }
+    if (createVideoAdapter) {
+      for (const item of videoItems) {
+        try {
+          const adapter = await createVideoAdapter({
+            item,
+            overlay,
+            container,
+            scene,
+            emit: emitFlow,
+            hasTapHandler: (id) => runtime.hasHandler(`tap:${id}`),
+          });
+          runtime.registerItem(adapter);
 
-      // Явный preload: 'none'/'metadata' уважаем; по умолчанию (или 'auto')
-      // догружаем первые кадры в фоне, чтобы show() не ждал сеть.
-      const videoEl = adapter.video;
-      if (
-        videoEl?.src &&
-        item.config?.preload !== 'none' &&
-        item.config?.preload !== 'metadata'
-      ) {
-        videoEl.preload = 'auto';
-        if (videoEl.readyState === 0) {
-          try {
-            videoEl.load();
-          } catch {
-            /* noop */
+          // Явный preload: 'none'/'metadata' уважаем; по умолчанию (или 'auto')
+          // догружаем первые кадры в фоне, чтобы show() не ждал сеть.
+          const videoEl = adapter.video;
+          if (
+            videoEl?.src &&
+            item.config?.preload !== 'none' &&
+            item.config?.preload !== 'metadata'
+          ) {
+            videoEl.preload = 'auto';
+            if (videoEl.readyState === 0) {
+              try {
+                videoEl.load();
+              } catch {
+                /* noop */
+              }
+            }
           }
+        } catch (err) {
+          console.error(`[app] видео "${item.id}" не подключено:`, err);
         }
       }
-    } catch (err) {
-      console.error(`[app] видео "${item.id}" не подключено:`, err);
     }
   }
 
-  // 3D-модели и изображения
-  try {
-    const modelItems = scenario.items.filter(
-      (it) => it.type === 'model' || it.type === 'image'
-    );
-    const modelAdapters = await createModelAdapters({
-      items: modelItems,
-      scene,
-      emit: emitFlow,
-    });
-    for (const adapter of modelAdapters) {
+  // 3D-модели и изображения (загрузка стартовала параллельно с остальным)
+  const modelResult = await modelAdaptersPromise;
+  if (modelResult.err) {
+    console.error('[app] модели не загружены:', modelResult.err);
+  } else {
+    for (const adapter of modelResult.adapters || []) {
       runtime.registerItem(adapter);
       models.push(adapter.instance);
     }
-  } catch (err) {
-    console.error('[app] модели не загружены:', err);
   }
   window.__AR_MODELS__ = models;
 
   // === Панель position-debug (APP_CONFIG.positionDebug) ===
+  // Модуль грузится динамически: при выключенном флаге не попадает
+  // в стартовый граф (~28 КБ).
   if (APP_CONFIG.positionDebug === true) {
     try {
+      const { initPositionDebug } = await import('./position-debug.js');
       window.__AR_POSITION_DEBUG__ = await initPositionDebug({ runtime });
     } catch (err) {
       console.error('[app] position-debug не запущен:', err);
@@ -578,10 +601,22 @@ document.addEventListener('DOMContentLoaded', async () => {
   let startFlowCalled = false;
   let starting = false;
 
+  // Перед запуском камеры OpenCV обязан быть готов (трекеру нужен cv).
+  // Если к интро он не успел (гибридное ожидание ниже), показываем экран
+  // загрузки «Готовим камеру…» и дожидаемся загрузки.
+  async function ensureOpenCvBeforeCamera() {
+    if (window.__cvReady === true) return;
+    loadingScreen.show('Готовим камеру…');
+    await openCvPromise;
+    await loadingScreen.hide();
+  }
+
   async function startCameraFlow() {
     if (startFlowCalled || starting) return;
     starting = true;
     try {
+      await ensureOpenCvBeforeCamera();
+
       // Сначала получаем разрешение и включаем основную камеру.
       await cameraManager.start();
 
@@ -615,12 +650,13 @@ document.addEventListener('DOMContentLoaded', async () => {
   // === Ожидание ресурсов и скрытие экрана загрузки ===
   // OpenCV стартовал в <head> параллельно Three.js, config.json — фоновый.
   // Адаптеры контента (модели, HTML, шейдеры) уже загружены выше, видео
-  // догружается в фоне. Ошибка/зависание отдельного ресурса не блокирует
-  // переход к интро; общий предохранитель — таймаут.
-  const BOOT_WAIT_TIMEOUT_MS = 30000;
+  // догружается в фоне. Перед интро ждём OpenCV не дольше
+  // INTRO_OPENCV_WAIT_MS: если не успел — показываем интро, а перед
+  // запуском камеры всё равно дожидаемся его (ensureOpenCvBeforeCamera).
+  const INTRO_OPENCV_WAIT_MS = 2000;
   await Promise.race([
-    Promise.allSettled([appCfgPromise, openCvPromise]),
-    new Promise((resolve) => setTimeout(resolve, BOOT_WAIT_TIMEOUT_MS)),
+    openCvPromise,
+    new Promise((resolve) => setTimeout(resolve, INTRO_OPENCV_WAIT_MS)),
   ]);
 
   // === Интро-модалка с privacy.html (после экрана загрузки) ===

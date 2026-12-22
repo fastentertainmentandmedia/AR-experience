@@ -17,11 +17,20 @@ if ('serviceWorker' in navigator && isSecure && !window.__DISABLE_SW__) {
     // Если страницей уже управляет старый service worker, после установки
     // новой версии перезагрузим страницу один раз — иначе до перезагрузки
     // она продолжит получать старые файлы из старого кэша.
+    // Флаг в sessionStorage не даёт перезагружаться по кругу в одной вкладке
+    // (повторная перезагрузка на каждом деплое = двойная загрузка).
+    const RELOAD_FLAG = 'ar_sw_reloaded';
     const hadController = !!navigator.serviceWorker.controller;
     let reloaded = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (!hadController || reloaded) return;
       reloaded = true;
+      try {
+        if (sessionStorage.getItem(RELOAD_FLAG) === '1') return;
+        sessionStorage.setItem(RELOAD_FLAG, '1');
+      } catch {
+        /* sessionStorage недоступен — перезагрузимся один раз за загрузку страницы */
+      }
       window.location.reload();
     });
 
